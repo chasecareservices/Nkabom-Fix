@@ -9,7 +9,7 @@ from typing import Protocol
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Notification, Role, Ticket, User, utcnow
+from ..models import MessageTemplate, Notification, Role, Ticket, User, utcnow
 from ..security import decrypt_contact, mask_contact
 
 TEMPLATES: dict[str, str] = {
@@ -46,8 +46,33 @@ class MockProvider:
 provider: Provider = MockProvider()
 
 
-def render(template: str, **ctx) -> str:
-    return TEMPLATES[template].format(**ctx)
+PLACEHOLDERS = {"tracking_id", "category", "organization", "due", "note"}
+
+
+def template_body(db: Session, key: str) -> str:
+    override = db.scalar(select(MessageTemplate).where(MessageTemplate.key == key))
+    return override.body if override else TEMPLATES[key]
+
+
+def validate_template(body: str) -> None:
+    """Raise ValueError unless the body only uses known {placeholders}."""
+    import string
+
+    for _, field, spec, conv in string.Formatter().parse(body):
+        if field is None:
+            continue
+        if field not in PLACEHOLDERS or spec or conv:
+            raise ValueError(
+                f"Unknown placeholder {{{field}}}. Allowed: " + ", ".join("{" + p + "}" for p in sorted(PLACEHOLDERS))
+            )
+
+
+def render(db: Session, template: str, **ctx) -> str:
+    body = template_body(db, template)
+    try:
+        return body.format(**ctx)
+    except (KeyError, ValueError, IndexError):
+        return TEMPLATES[template].format(**ctx)  # never fail a send because of a bad override
 
 
 def _ctx(ticket: Ticket, **extra) -> dict:
@@ -83,7 +108,7 @@ def _queue(db: Session, *, ticket: Ticket | None, audience: str, channel: str, r
 
 def notify_residents(db: Session, ticket: Ticket, template: str, only_report_id: int | None = None, **extra) -> None:
     """Message every reporter on the ticket who left a contact and consented."""
-    body = render(template, **_ctx(ticket, **extra))
+    body = render(db, template, **_ctx(ticket, **extra))
     for report in ticket.reports:
         if only_report_id is not None and report.id != only_report_id:
             continue
@@ -97,7 +122,7 @@ def notify_residents(db: Session, ticket: Ticket, template: str, only_report_id:
 
 
 def notify_staff(db: Session, ticket: Ticket, template: str, audience: str, users: list[User], **extra) -> None:
-    body = render(template, **_ctx(ticket, **extra))
+    body = render(db, template, **_ctx(ticket, **extra))
     for u in users:
         _queue(db, ticket=ticket, audience=audience, channel="email", raw_recipient=u.phone_or_email,
                template=template, body=body)

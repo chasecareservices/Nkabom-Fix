@@ -122,3 +122,16 @@ details summary { cursor: pointer; }
 .bar { background: #eef2f0; height: 0.8rem; border-radius: 4px; overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--brand); }
 .bar-value { text-align: right; }
+
+/* Settings / admin */
+.tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 2px solid var(--border); margin-bottom: 1rem; }
+.tab { border: none; border-radius: 6px 6px 0 0; background: none; color: var(--muted); padding: 0.5rem 0.9rem; }
+.tab.active { background: var(--brand); color: #fff; }
+.form-grid { display: grid; grid-template-columns: 1fr; gap: 0 1rem; }
+@media (min-width: 760px) { .form-grid { grid-template-columns: 1fr 1fr; } }
+.form-grid .wide { grid-column: 1 / -1; }
+.form-grid label.inline { align-self: end; }
+.subform-card { border-color: var(--brand); }
+textarea.mono { font-family: ui-monospace, monospace; font-size: 0.85rem; }
+tr.inactive td { color: var(--muted); text-decoration: line-through; }
+tr.inactive td:last-child { text-decoration: none; }

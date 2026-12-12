@@ -89,6 +89,19 @@ Test coordinates inside the placeholder zone: `5.5600, -0.2000`.
   coordinator endpoint; role-based access enforced on the server; upload type/size/signature checks;
   rate limits on public endpoints.
 
+## Pilot setup (Settings page)
+
+Coordinators and admins configure the pilot from **Settings** in the staff console, with no code changes:
+
+- **Zones**: name, code, population, boundary as a GeoJSON polygon (draw it at geojson.io and paste the geometry).
+- **Categories**: severity, usual responder, Track B eligibility, and whether it is *sensitive* (hidden from the public page).
+- **Organizations**: departments, utilities, operators, facilities, zone repair teams.
+- **SLA policies**: deadline per category and organization type, reminder timing, oversight escalation.
+- **Messages**: wording of every notification; only known `{placeholders}` are accepted.
+- **Users** and **Audit log** (admin only).
+
+Things are deactivated rather than deleted, so ticket history stays intact. Every change is audit-logged.
+
 ## Configuration
 
 See [`backend/.env.example`](backend/.env.example). Set `JWT_SECRET` and `CONTACT_ENCRYPTION_KEY`
