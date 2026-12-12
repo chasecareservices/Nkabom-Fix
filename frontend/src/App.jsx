@@ -1,5 +1,6 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth.jsx'
+import Admin from './pages/admin/Admin.jsx'
 import Chat from './pages/Chat.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Home from './pages/Home.jsx'
@@ -36,6 +37,7 @@ export default function App() {
           {user && hasRole('steward', 'coordinator') && <NavLink to="/staff/steward">Steward form</NavLink>}
           {user && hasRole('coordinator', 'oversight') && <NavLink to="/staff/dashboard">Dashboard</NavLink>}
           {user && hasRole('coordinator') && <NavLink to="/staff/outbox">Messages</NavLink>}
+          {user && hasRole('coordinator') && <NavLink to="/staff/admin">Settings</NavLink>}
           {user ? (
             <button className="link" onClick={logout}>Sign out ({user.name})</button>
           ) : (
@@ -56,6 +58,7 @@ export default function App() {
           <Route path="/staff/queue" element={<Protected><Queue /></Protected>} />
           <Route path="/staff/tickets/:id" element={<Protected><TicketDetail /></Protected>} />
           <Route path="/staff/dashboard" element={<Protected roles={['coordinator', 'oversight']}><Dashboard /></Protected>} />
+          <Route path="/staff/admin" element={<Protected roles={['coordinator']}><Admin /></Protected>} />
           <Route path="/staff/outbox" element={<Protected roles={['coordinator']}><Outbox /></Protected>} />
           <Route path="*" element={<p>Page not found.</p>} />
         </Routes>

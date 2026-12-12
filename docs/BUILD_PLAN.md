@@ -42,11 +42,11 @@ Choices made for the pilot (revisit as noted):
 ## Next sprint candidates
 
 1. Alembic migrations; PostgreSQL in CI.
-2. Admin screens to configure zones, categories, SLA policies, organizations, users and message templates
-   (today these come from `backend/app/seed.py`).
+2. ~~Admin screens to configure zones, categories, SLA policies, organizations, users and message templates.~~
+   Done in sprint 2 (Settings page). `seed.py` now only provides demo starting data.
 3. Real WhatsApp adapter (webhook → `handle_message`), then USSD/SMS — after providers are chosen.
 4. Multi-language message templates.
-5. Coordinator view of the audit log; data export in JSON.
+5. ~~Audit log view~~ (done, admin only); data export in JSON.
 6. Map view of tickets (lightweight, low-bandwidth tiles).
 7. Deployment setup (managed hosting, HTTPS, backups and a tested restore).
 8. Resident satisfaction prompt after closure.
@@ -66,9 +66,10 @@ These need an answer from the project team; current placeholders are in brackets
 | Data retention period | Not enforced yet |
 | Who can access reporter contact information | Coordinators and admins, audit-logged |
 | Payments or recorded micro-fix budget only | Recorded budget only; no payments |
-| Real pilot zone boundary | Placeholder ~2 km rectangle in `seed.py` |
-| Real SLA hours per category/partner | Placeholders in `seed.py` |
-| Which categories are sensitive (hidden from public) | None marked yet |
+| Real pilot zone boundary | Placeholder ~2 km rectangle — set it under Settings → Zones |
+| Real SLA hours per category/partner | Placeholders — set them under Settings → SLA policies |
+| Which categories are sensitive (hidden from public) | None marked yet — Settings → Categories |
+| Who may change configuration | Coordinators and admins; user accounts and the audit log are admin-only |
 
 ## Missing project documents
 

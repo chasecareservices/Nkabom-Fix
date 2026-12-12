@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import Base, SessionLocal, engine
-from .routers import auth_config, intake, reporting_public, tickets
+from .routers import admin, auth_config, intake, reporting_public, tickets
 from .seed import seed
 from .services.tickets import run_escalations
 
@@ -43,7 +43,7 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_cr
                    allow_methods=["*"], allow_headers=["*"])
 
 API = "/api"
-for r in (auth_config.router, intake.router, tickets.router, reporting_public.router):
+for r in (admin.router, auth_config.router, intake.router, tickets.router, reporting_public.router):
     app.include_router(r, prefix=API)
 
 

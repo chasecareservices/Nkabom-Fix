@@ -1,0 +1,432 @@
+"""Pilot configuration (Week 0 setup): zones, categories, organizations, SLA policies, users, message templates.
+
+Zones, categories, organizations and users are deactivated rather than deleted, so ticket history stays intact.
+Every change is written to the audit log. User management is admin-only (prevents role escalation);
+everything else is open to coordinators as well.
+"""
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..db import get_db
+from ..models import AuditLog, Category, MessageTemplate, Organization, Role, SLAPolicy, User, Zone
+from ..security import hash_password, require_roles
+from ..services.notifications import TEMPLATES, PLACEHOLDERS, validate_template
+from ..services.tickets import audit
+from ..services.triage import aware
+
+router = APIRouter(prefix="/admin", tags=["admin-config"])
+CONFIG = require_roles(Role.coordinator)
+ADMIN = require_roles()  # admin only
+
+ORG_TYPES = {"municipal", "utility", "waste_operator", "facility", "zone_team", "coordination"}
+
+
+class ORM(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+def _commit(db: Session, what: str):
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, f"A {what} with that code or name already exists")
+
+
+def _add(db: Session, obj, what: str):
+    db.add(obj)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, f"A {what} with that code or name already exists")
+
+
+def _changes(obj, data: dict) -> str:
+    diffs = []
+    for k, v in data.items():
+        old = getattr(obj, k)
+        if old != v:
+            diffs.append(f"{k}: {old!r} → {v!r}" if k != "boundary_geometry" else "boundary updated")
+            setattr(obj, k, v)
+    return "; ".join(diffs) or "no change"
+
+
+# ---------------------------------------------------------------- zones
+def _validate_polygon(g: dict | None) -> dict | None:
+    if g is None:
+        return None
+    try:
+        assert g.get("type") == "Polygon"
+        ring = g["coordinates"][0]
+        assert len(ring) >= 4 and ring[0] == ring[-1]
+        for lng, lat in ring:
+            assert -180 <= float(lng) <= 180 and -90 <= float(lat) <= 90
+    except (AssertionError, KeyError, IndexError, TypeError, ValueError):
+        raise ValueError(
+            'Boundary must be a GeoJSON Polygon: {"type":"Polygon","coordinates":[[[lng,lat],...,[first point again]]]}'
+        )
+    return g
+
+
+class ZoneIn(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    code: str = Field(min_length=1, max_length=20, pattern=r"^[A-Za-z0-9_-]+$")
+    population_estimate: int | None = Field(default=None, ge=0)
+    boundary_geometry: dict | None = None
+    active: bool = True
+
+    @field_validator("boundary_geometry")
+    @classmethod
+    def _poly(cls, v):
+        return _validate_polygon(v)
+
+
+class ZoneAdminOut(ORM, ZoneIn):
+    id: int
+
+
+@router.get("/zones", response_model=list[ZoneAdminOut])
+def list_zones(db: Session = Depends(get_db), _: User = Depends(CONFIG)):
+    return db.scalars(select(Zone).order_by(Zone.id)).all()
+
+
+@router.post("/zones", response_model=ZoneAdminOut)
+def create_zone(body: ZoneIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    z = Zone(**body.model_dump())
+    _add(db, z, "zone")
+    audit(db, user, "zone_created", "zone", z.id, body.code)
+    _commit(db, "zone")
+    return z
+
+
+@router.patch("/zones/{zone_id}", response_model=ZoneAdminOut)
+def update_zone(zone_id: int, body: ZoneIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    z = db.get(Zone, zone_id) or _404("Zone")
+    audit(db, user, "zone_updated", "zone", z.id, _changes(z, body.model_dump()))
+    _commit(db, "zone")
+    return z
+
+
+# ---------------------------------------------------------------- categories
+class CategoryIn(BaseModel):
+    code: str = Field(min_length=2, max_length=50, pattern=r"^[a-z0-9_]+$")
+    name: str = Field(min_length=2, max_length=200)
+    default_severity: int = Field(default=3, ge=1, le=5)
+    community_resolvable: bool = False
+    sensitive: bool = False
+    default_organization_id: int | None = None
+    active: bool = True
+
+
+class CategoryAdminOut(ORM, CategoryIn):
+    id: int
+
+
+def _check_org(db: Session, org_id: int | None):
+    if org_id is not None and not db.get(Organization, org_id):
+        raise HTTPException(400, "Unknown organization")
+
+
+@router.get("/categories", response_model=list[CategoryAdminOut])
+def list_categories(db: Session = Depends(get_db), _: User = Depends(CONFIG)):
+    return db.scalars(select(Category).order_by(Category.id)).all()
+
+
+@router.post("/categories", response_model=CategoryAdminOut)
+def create_category(body: CategoryIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    _check_org(db, body.default_organization_id)
+    c = Category(**body.model_dump())
+    _add(db, c, "category")
+    audit(db, user, "category_created", "category", c.id, body.code)
+    _commit(db, "category")
+    return c
+
+
+@router.patch("/categories/{category_id}", response_model=CategoryAdminOut)
+def update_category(category_id: int, body: CategoryIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    c = db.get(Category, category_id) or _404("Category")
+    _check_org(db, body.default_organization_id)
+    audit(db, user, "category_updated", "category", c.id, _changes(c, body.model_dump()))
+    _commit(db, "category")
+    return c
+
+
+# ---------------------------------------------------------------- organizations
+class OrganizationIn(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    type: str
+    contact_details: str | None = Field(default=None, max_length=1000)
+    active: bool = True
+
+    @field_validator("type")
+    @classmethod
+    def _type(cls, v):
+        if v not in ORG_TYPES:
+            raise ValueError("type must be one of: " + ", ".join(sorted(ORG_TYPES)))
+        return v
+
+
+class OrganizationAdminOut(ORM, OrganizationIn):
+    id: int
+
+
+@router.get("/organizations", response_model=list[OrganizationAdminOut])
+def list_orgs(db: Session = Depends(get_db), _: User = Depends(CONFIG)):
+    return db.scalars(select(Organization).order_by(Organization.name)).all()
+
+
+@router.post("/organizations", response_model=OrganizationAdminOut)
+def create_org(body: OrganizationIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    o = Organization(**body.model_dump())
+    _add(db, o, "organization")
+    audit(db, user, "organization_created", "organization", o.id, body.name)
+    _commit(db, "organization")
+    return o
+
+
+@router.patch("/organizations/{org_id}", response_model=OrganizationAdminOut)
+def update_org(org_id: int, body: OrganizationIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    o = db.get(Organization, org_id) or _404("Organization")
+    audit(db, user, "organization_updated", "organization", o.id, _changes(o, body.model_dump()))
+    _commit(db, "organization")
+    return o
+
+
+# ---------------------------------------------------------------- SLA policies
+class SLAIn(BaseModel):
+    category_id: int
+    organization_type: str | None = None  # None = default for any organization type
+    duration_hours: int = Field(ge=1, le=24 * 90)
+    remind_before_hours: int = Field(default=12, ge=0, le=24 * 30)
+    oversight_after_overdue_hours: int | None = Field(default=48, ge=0, le=24 * 90)
+
+    @field_validator("organization_type")
+    @classmethod
+    def _type(cls, v):
+        if v in (None, ""):
+            return None
+        if v not in ORG_TYPES:
+            raise ValueError("organization_type must be empty or one of: " + ", ".join(sorted(ORG_TYPES)))
+        return v
+
+
+class SLAOut(BaseModel):
+    id: int
+    category_id: int
+    organization_type: str | None
+    duration_hours: int
+    remind_before_hours: int
+    oversight_after_overdue_hours: int | None
+
+
+def _sla_out(p: SLAPolicy) -> SLAOut:
+    r = p.escalation_rules or {}
+    return SLAOut(id=p.id, category_id=p.category_id, organization_type=p.organization_type,
+                  duration_hours=p.duration_hours, remind_before_hours=r.get("remind_before_hours", 12),
+                  oversight_after_overdue_hours=r.get("oversight_after_overdue_hours"))
+
+
+def _apply_sla(db: Session, p: SLAPolicy, body: SLAIn, exclude_id: int | None = None) -> None:
+    if not db.get(Category, body.category_id):
+        raise HTTPException(400, "Unknown category")
+    clash = db.scalar(select(SLAPolicy).where(SLAPolicy.category_id == body.category_id,
+                                              SLAPolicy.organization_type.is_(None) if body.organization_type is None
+                                              else SLAPolicy.organization_type == body.organization_type))
+    if clash and clash.id != exclude_id:
+        raise HTTPException(409, "A policy for this category and organization type already exists; edit it instead")
+    p.category_id = body.category_id
+    p.organization_type = body.organization_type
+    p.duration_hours = body.duration_hours
+    p.escalation_rules = {"remind_before_hours": body.remind_before_hours,
+                          "oversight_after_overdue_hours": body.oversight_after_overdue_hours}
+
+
+@router.get("/sla-policies", response_model=list[SLAOut])
+def list_sla(db: Session = Depends(get_db), _: User = Depends(CONFIG)):
+    return [_sla_out(p) for p in db.scalars(select(SLAPolicy).order_by(SLAPolicy.category_id, SLAPolicy.id)).all()]
+
+
+@router.post("/sla-policies", response_model=SLAOut)
+def create_sla(body: SLAIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    p = SLAPolicy()
+    _apply_sla(db, p, body)
+    db.add(p)
+    db.flush()
+    audit(db, user, "sla_created", "sla_policy", p.id, body.model_dump_json())
+    db.commit()
+    return _sla_out(p)
+
+
+@router.patch("/sla-policies/{policy_id}", response_model=SLAOut)
+def update_sla(policy_id: int, body: SLAIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    p = db.get(SLAPolicy, policy_id) or _404("SLA policy")
+    before = _sla_out(p).model_dump_json()
+    _apply_sla(db, p, body, exclude_id=p.id)
+    audit(db, user, "sla_updated", "sla_policy", p.id, f"{before} → {body.model_dump_json()}")
+    db.commit()
+    return _sla_out(p)
+
+
+@router.delete("/sla-policies/{policy_id}", status_code=204)
+def delete_sla(policy_id: int, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    p = db.get(SLAPolicy, policy_id) or _404("SLA policy")
+    audit(db, user, "sla_deleted", "sla_policy", p.id, _sla_out(p).model_dump_json())
+    db.delete(p)
+    db.commit()
+
+
+# ---------------------------------------------------------------- users (admin only)
+class UserCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    phone_or_email: str = Field(min_length=3, max_length=200)
+    role: Role
+    organization_id: int | None = None
+    password: str = Field(min_length=8, max_length=200)
+
+
+class UserUpdate(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    role: Role
+    organization_id: int | None = None
+    status: str = Field(pattern="^(active|disabled)$")
+    new_password: str | None = Field(default=None, min_length=8, max_length=200)
+
+
+class UserAdminOut(ORM):
+    id: int
+    name: str
+    phone_or_email: str
+    role: str
+    organization_id: int | None
+    status: str
+    created_at: datetime
+
+    @field_validator("created_at")
+    @classmethod
+    def _tz(cls, v):
+        return aware(v)
+
+
+def _check_user_org(db: Session, role: Role, org_id: int | None):
+    _check_org(db, org_id)
+    if role == Role.responder and org_id is None:
+        raise HTTPException(400, "Responders must belong to an organization")
+
+
+@router.get("/users", response_model=list[UserAdminOut])
+def list_users(db: Session = Depends(get_db), _: User = Depends(ADMIN)):
+    return db.scalars(select(User).order_by(User.name)).all()
+
+
+@router.post("/users", response_model=UserAdminOut)
+def create_user(body: UserCreate, db: Session = Depends(get_db), user: User = Depends(ADMIN)):
+    _check_user_org(db, body.role, body.organization_id)
+    u = User(name=body.name, phone_or_email=body.phone_or_email.strip().lower(), role=body.role.value,
+             organization_id=body.organization_id, password_hash=hash_password(body.password))
+    _add(db, u, "user")
+    audit(db, user, "user_created", "user", u.id, f"{u.phone_or_email} as {u.role}")
+    _commit(db, "user")
+    return u
+
+
+@router.patch("/users/{user_id}", response_model=UserAdminOut)
+def update_user(user_id: int, body: UserUpdate, db: Session = Depends(get_db), user: User = Depends(ADMIN)):
+    u = db.get(User, user_id) or _404("User")
+    _check_user_org(db, body.role, body.organization_id)
+    if u.id == user.id and (body.role != Role.admin or body.status != "active"):
+        raise HTTPException(400, "You cannot remove your own admin access")
+    detail = _changes(u, {"name": body.name, "role": body.role.value, "organization_id": body.organization_id,
+                          "status": body.status})
+    if body.new_password:
+        u.password_hash = hash_password(body.new_password)
+        detail += "; password reset"
+    audit(db, user, "user_updated", "user", u.id, detail)
+    db.commit()
+    return u
+
+
+# ---------------------------------------------------------------- message templates
+class TemplateOut(BaseModel):
+    key: str
+    body: str
+    default_body: str
+    customized: bool
+
+
+class TemplateIn(BaseModel):
+    body: str = Field(min_length=3, max_length=1000)
+
+
+@router.get("/templates", response_model=list[TemplateOut])
+def list_templates(db: Session = Depends(get_db), _: User = Depends(CONFIG)):
+    overrides = {t.key: t.body for t in db.scalars(select(MessageTemplate)).all()}
+    return [TemplateOut(key=k, body=overrides.get(k, v), default_body=v, customized=k in overrides)
+            for k, v in TEMPLATES.items()]
+
+
+@router.get("/templates/placeholders", response_model=list[str])
+def placeholders(_: User = Depends(CONFIG)):
+    return sorted(PLACEHOLDERS)
+
+
+@router.put("/templates/{key}", response_model=TemplateOut)
+def save_template(key: str, body: TemplateIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    if key not in TEMPLATES:
+        _404("Template")
+    try:
+        validate_template(body.body)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    t = db.scalar(select(MessageTemplate).where(MessageTemplate.key == key))
+    if t is None:
+        t = MessageTemplate(key=key, body=body.body, updated_by=user.id)
+        db.add(t)
+    else:
+        t.body, t.updated_by = body.body, user.id
+    audit(db, user, "template_updated", "template", None, f"{key}: {body.body}")
+    db.commit()
+    return TemplateOut(key=key, body=t.body, default_body=TEMPLATES[key], customized=True)
+
+
+@router.delete("/templates/{key}", response_model=TemplateOut)
+def reset_template(key: str, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    if key not in TEMPLATES:
+        _404("Template")
+    t = db.scalar(select(MessageTemplate).where(MessageTemplate.key == key))
+    if t:
+        db.delete(t)
+        audit(db, user, "template_reset", "template", None, key)
+        db.commit()
+    return TemplateOut(key=key, body=TEMPLATES[key], default_body=TEMPLATES[key], customized=False)
+
+
+# ---------------------------------------------------------------- audit log
+class AuditOut(BaseModel):
+    id: int
+    actor_name: str | None
+    action: str
+    target_type: str
+    target_id: int | None
+    detail: str | None
+    created_at: datetime
+
+
+@router.get("/audit-log", response_model=list[AuditOut])
+def audit_log(action: str | None = None, limit: int = 200, db: Session = Depends(get_db),
+              _: User = Depends(ADMIN)):
+    q = select(AuditLog, User.name).outerjoin(User, User.id == AuditLog.actor_id)
+    if action:
+        q = q.where(AuditLog.action == action)
+    rows = db.execute(q.order_by(AuditLog.id.desc()).limit(min(limit, 1000))).all()
+    return [AuditOut(id=a.id, actor_name=name, action=a.action, target_type=a.target_type, target_id=a.target_id,
+                     detail=a.detail, created_at=aware(a.created_at)) for a, name in rows]
+
+
+def _404(what: str):
+    raise HTTPException(404, f"{what} not found")
