@@ -36,7 +36,17 @@ The Docker Compose setup in [DEPLOYMENT.md](DEPLOYMENT.md) still works if you ev
    - The migrations turn on **row level security with no policies** on every table, so the public `anon` key can read nothing.
    - You can also turn the Data API off under **Project Settings → Data API**.
 
-### Create the tables and the first admin (from your computer, once)
+### Create the tables and the first admin
+
+**Easiest: from GitHub, nothing to install.**
+1. Repository **Settings → Secrets and variables → Actions → New repository secret**:
+   - `MIGRATIONS_DATABASE_URL` = the **session** pooler URL (port 5432)
+   - `ADMIN_PASSWORD` = the first admin's password (12+ characters)
+2. **Actions → First-time setup (Supabase) → Run workflow**, type the admin's email and name, and run it.
+
+It creates the tables, loads the starter configuration (no demo accounts) and creates the admin. Running it again is safe.
+
+**Or from your computer:**
 
 ```bash
 cd backend
