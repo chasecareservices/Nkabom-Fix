@@ -4,6 +4,7 @@ import { api } from '../../api.js'
 import { useAuth } from '../../auth.jsx'
 import { fmtDate } from '../../labels.js'
 import ConfigTable from './ConfigTable.jsx'
+import { PageHead } from '../../components/ui.jsx'
 
 const ORG_TYPES = ['municipal', 'utility', 'waste_operator', 'facility', 'zone_team', 'coordination']
   .map((v) => ({ value: v, label: v.replace('_', ' ') }))
@@ -35,7 +36,7 @@ export default function Admin() {
 
   return (
     <section>
-      <h1>Pilot configuration</h1>
+      <PageHead title="Settings" subtitle="Zones, problem types, fixers, deadlines, messages and people for this pilot." />
       <div className="tabs" role="tablist">
         {tabs.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'tab active' : 'tab'}

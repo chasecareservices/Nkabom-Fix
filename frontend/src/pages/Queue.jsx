@@ -1,8 +1,10 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Copy, List, Map as MapIcon, Search, Users } from 'lucide-react'
+import { CategoryIcon, Empty, Loading, PageHead, StatusPill } from '../components/ui.jsx'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
-import { SLA_LABELS, STATUS_LABELS, dueText, fmtDate } from '../labels.js'
+import { SLA_LABELS, dueText, fmtDate } from '../labels.js'
 
 // Loaded only when the map is opened, so the list view stays light on mobile data.
 const TicketMap = lazy(() => import('./TicketMap.jsx'))
@@ -18,6 +20,7 @@ const PRESETS = [
 
 export default function Queue() {
   const { user } = useAuth()
+  const nav = useNavigate()
   const [params, setParams] = useSearchParams()
   const [rows, setRows] = useState([])
   const [cats, setCats] = useState([])
@@ -42,62 +45,82 @@ export default function Queue() {
     setParams(p)
   }
 
+  const presetActive = (preset) => {
+    const keys = ['status', 'active_only', 'sla']
+    return keys.every((k) => (params.get(k) || '') === (preset[k] || ''))
+  }
+  const applyPreset = (preset) => setParams(new URLSearchParams({
+    ...(params.get('mine') ? { mine: '1' } : {}), ...(params.get('view') ? { view: params.get('view') } : {}),
+    ...(params.get('category_id') ? { category_id: params.get('category_id') } : {}), ...preset,
+  }))
+
   return (
     <section>
-      <h1>{user.role === 'responder' ? 'My team’s tickets' : 'Ticket queue'}</h1>
-      <div className="row wrap">
+      <PageHead title={user.role === 'responder' ? 'My team’s jobs' : 'Tickets'}
+        subtitle={loading ? 'Loading…' : `${rows.length} ticket${rows.length === 1 ? '' : 's'} in this view`}>
+        <div className="segmented" role="group" aria-label="View">
+          <button className={view === 'list' ? 'on' : ''} aria-pressed={view === 'list'} onClick={() => setFilter('view', '')}><List size={16} /> List</button>
+          <button className={view === 'map' ? 'on' : ''} aria-pressed={view === 'map'} onClick={() => setFilter('view', 'map')}><MapIcon size={16} /> Map</button>
+        </div>
+      </PageHead>
+      <div className="chips" role="group" aria-label="Quick filters" style={{ marginBottom: '0.75rem' }}>
         {PRESETS.map(([label, preset]) => (
-          <button key={label} className="secondary small"
-            onClick={() => setParams(new URLSearchParams({ ...(params.get('mine') ? { mine: '1' } : {}), ...(params.get('view') ? { view: params.get('view') } : {}), ...preset }))}>
-            {label}
-          </button>
+          <button key={label} className={`chip ${presetActive(preset) ? 'on' : ''}`} aria-pressed={presetActive(preset)}
+            onClick={() => applyPreset(preset)}>{label}</button>
         ))}
       </div>
-      <div className="row wrap">
-        <select value={params.get('category_id') || ''} onChange={(e) => setFilter('category_id', e.target.value)} aria-label="Category">
+      <div className="toolbar">
+        <div className="search grow">
+          <Search size={17} />
+          <input placeholder="Search ID, description or landmark" defaultValue={params.get('q') || ''}
+            onKeyDown={(e) => e.key === 'Enter' && setFilter('q', e.target.value)} aria-label="Search (press Enter)" />
+        </div>
+        <select value={params.get('category_id') || ''} onChange={(e) => setFilter('category_id', e.target.value)}
+          aria-label="Category" style={{ width: 'auto', minWidth: 200 }}>
           <option value="">All categories</option>
           {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <input placeholder="Search ID, description, landmark" defaultValue={params.get('q') || ''}
-          onKeyDown={(e) => e.key === 'Enter' && setFilter('q', e.target.value)} aria-label="Search" />
-      </div>
-      <div className="row">
-        <div className="toggle" role="group" aria-label="View">
-          <button className={view === 'list' ? 'primary small' : 'secondary small'} onClick={() => setFilter('view', '')}>List</button>
-          <button className={view === 'map' ? 'primary small' : 'secondary small'} onClick={() => setFilter('view', 'map')}>Map</button>
-        </div>
-        <span className="muted small">{rows.length} ticket(s)</span>
       </div>
       {error && <p className="error">{error}</p>}
-      {loading ? <p className="muted">Loading…</p> : view === 'map' ? (
-        <Suspense fallback={<p className="muted">Loading map…</p>}><TicketMap tickets={rows} /></Suspense>
+      {loading ? <Loading /> : view === 'map' ? (
+        <Suspense fallback={<Loading text="Loading map…" />}><TicketMap tickets={rows} /></Suspense>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap responsive">
           <table>
             <thead>
-              <tr><th>ID</th><th>Category</th><th>Description</th><th>Status</th><th>Priority</th>
-                <th>Assigned</th><th>SLA</th><th>Reported</th></tr>
+              <tr><th>Ticket</th><th>Problem</th><th>Status</th><th>Priority</th>
+                <th>Assigned to</th><th>Deadline</th><th className="col-wide">Reported</th></tr>
             </thead>
             <tbody>
               {rows.map((t) => (
-                <tr key={t.id} className={t.sla_state === 'overdue' ? 'overdue' : ''}>
-                  <td className="nowrap"><Link to={`/staff/tickets/${t.id}`}>{t.public_tracking_id}</Link>
-                    {t.possible_duplicate && <span className="badge warn" title="Possible duplicate">dup?</span>}
+                <tr key={t.id} className={`clickable ${t.sla_state === 'overdue' ? 'overdue' : ''}`}
+                  onClick={(e) => { if (!e.target.closest('a')) nav(`/staff/tickets/${t.id}`) }}>
+                  <td data-label="" className="nowrap">
+                    <Link className="id-link" to={`/staff/tickets/${t.id}`}>{t.public_tracking_id}</Link>
+                    {t.possible_duplicate && <span className="badge warn" title="Possible duplicate"><Copy size={11} /> dup?</span>}
                   </td>
-                  <td>{t.category.name}</td>
-                  <td className="clip">{t.description}</td>
-                  <td><span className={`status status-${t.status}`}>{STATUS_LABELS[t.status]}</span></td>
-                  <td title={`${t.confirmations} confirmation(s)`}>{t.priority_score}</td>
-                  <td>{t.assigned_organization_name || '—'}{t.resolution_track && ` (${t.resolution_track})`}</td>
-                  <td className={`sla sla-${t.sla_state}`}>{SLA_LABELS[t.sla_state]}
-                    {['on_track', 'due_soon', 'overdue'].includes(t.sla_state) && <div className="small">{dueText(t.sla_due_at)}</div>}
+                  <td data-label="">
+                    <div className="cat-cell"><CategoryIcon code={t.category.code} chip small />
+                      <span style={{ minWidth: 0 }}>{t.category.name}
+                        <div className="small muted" style={{ fontWeight: 400, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.description}</div>
+                      </span>
+                    </div>
                   </td>
-                  <td className="nowrap small">{fmtDate(t.created_at)}</td>
+                  <td data-label="Status"><StatusPill status={t.status} /></td>
+                  <td data-label="Priority" title={`${t.confirmations} report(s)`}>
+                    <strong>{t.priority_score}</strong>{t.confirmations > 1 && <span className="badge gold"><Users size={11} /> {t.confirmations}</span>}
+                  </td>
+                  <td data-label="Assigned to" className="org-cell">{t.assigned_organization_name || <span className="muted">Unassigned</span>}
+                    {t.resolution_track && <span className="badge">Track {t.resolution_track}</span>}</td>
+                  <td data-label="Deadline" className={`sla sla-${t.sla_state}`}>{SLA_LABELS[t.sla_state]}
+                    {['on_track', 'due_soon', 'overdue'].includes(t.sla_state) && <div className="small" style={{ fontWeight: 500 }}>{dueText(t.sla_due_at)}</div>}
+                  </td>
+                  <td data-label="Reported" className="col-wide nowrap small muted">{fmtDate(t.created_at)}</td>
                 </tr>
               ))}
-              {!rows.length && <tr><td colSpan={8} className="muted">No tickets match.</td></tr>}
             </tbody>
           </table>
+          {!rows.length && <Empty title="No tickets here">Nothing matches these filters. Try another quick filter.</Empty>}
         </div>
       )}
     </section>

@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, downloadFile } from '../api.js'
 import { useAuth } from '../auth.jsx'
+import {
+  AlertTriangle, ArrowLeft, CheckCircle2, FileImage, History, MapPin, Paperclip, Star, Users, Zap,
+} from 'lucide-react'
+import { CategoryIcon, Loading, StatusPill } from '../components/ui.jsx'
 import { SLA_LABELS, STATUS_LABELS, TRANSITION_LABELS, dueText, fmtDate } from '../labels.js'
 
 export default function TicketDetail() {
@@ -38,106 +42,121 @@ export default function TicketDetail() {
     }
   }
 
-  if (!t) return error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>
+  if (!t) return error ? <p className="error">{error}</p> : <Loading />
   const isCoord = hasRole('coordinator')
   const canVerify = hasRole('coordinator', 'verifier') && t.status === 'resolved_pending_verification'
   const readOnly = user.role === 'oversight'
 
+  const slaLive = ['on_track', 'due_soon', 'overdue'].includes(t.sla_state)
+
   return (
     <section>
-      <p><Link to="/staff/queue">← Back to queue</Link></p>
-      <div className="row space">
-        <h1>{t.public_tracking_id}</h1>
-        <span className={`status big status-${t.status}`}>{STATUS_LABELS[t.status]}</span>
+      <Link to="/staff/queue" className="back"><ArrowLeft size={16} /> Back to tickets</Link>
+      <div className="ticket-head">
+        <CategoryIcon code={t.category.code} chip />
+        <div>
+          <h1>{t.public_tracking_id}</h1>
+          <div className="muted small">{t.category.name} · reported {fmtDate(t.created_at)} via {t.source_channel}</div>
+        </div>
+        <div className="meta">
+          {t.escalation_level > 0 && <span className="badge warn"><AlertTriangle size={12} /> Escalated L{t.escalation_level}</span>}
+          <StatusPill status={t.status} big />
+        </div>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      {flash && <p className="notice">{flash}</p>}
-      {t.merged_into_id && <p className="notice">Merged into <Link to={`/staff/tickets/${t.merged_into_id}`}>ticket #{t.merged_into_id}</Link>.</p>}
+      {flash && <p className="notice" role="status"><CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />{flash}</p>}
+      {t.merged_into_id && <p className="notice gold">Merged into <Link to={`/staff/tickets/${t.merged_into_id}`}>ticket #{t.merged_into_id}</Link>.</p>}
+      {(error || flash || t.merged_into_id) && <div style={{ height: '1rem' }} />}
 
-      <div className="grid2">
-        <div className="card">
-          <h2>{t.category.name}</h2>
-          <p>{t.description}</p>
-          <dl>
-            <dt>Location</dt>
-            <dd>{t.location_text || '—'}{t.latitude != null && (
-              <> · <a href={`https://www.openstreetmap.org/?mlat=${t.latitude}&mlon=${t.longitude}#map=18/${t.latitude}/${t.longitude}`}
-                target="_blank" rel="noreferrer">{t.latitude.toFixed(5)}, {t.longitude.toFixed(5)}</a></>
-            )}</dd>
-            <dt>Channel</dt><dd>{t.source_channel}</dd>
-            <dt>Confirmations</dt><dd>{t.confirmations}</dd>
-            <dt>Priority</dt><dd>{t.priority_score} <span className="muted small">{t.priority_reason}</span></dd>
-            <dt>Assigned</dt><dd>{t.assigned_organization_name || 'Unassigned'}{t.resolution_track && ` · Track ${t.resolution_track}`}</dd>
-            <dt>SLA</dt><dd className={`sla sla-${t.sla_state}`}>{SLA_LABELS[t.sla_state]} {t.sla_due_at && `· ${fmtDate(t.sla_due_at)}`}
-              {['on_track', 'due_soon', 'overdue'].includes(t.sla_state) && ` (${dueText(t.sla_due_at)})`}
-              {t.escalation_level > 0 && <span className="badge warn">escalated L{t.escalation_level}</span>}</dd>
-            <dt>Reported</dt><dd>{fmtDate(t.created_at)}</dd>
-            {t.reopen_count > 0 && <><dt>Reopened</dt><dd>{t.reopen_count}×</dd></>}
-          </dl>
-        </div>
+      <div className="detail-grid">
+        <div>
+          <div className="card">
+            <p style={{ fontSize: '1.05rem' }}>{t.description}</p>
+            <hr className="divider" />
+            <dl>
+              <dt>Location</dt>
+              <dd>{t.location_text || '—'}{t.latitude != null && (
+                <> · <a href={`https://www.openstreetmap.org/?mlat=${t.latitude}&mlon=${t.longitude}#map=18/${t.latitude}/${t.longitude}`}
+                  target="_blank" rel="noreferrer"><MapPin size={13} style={{ verticalAlign: '-1px' }} /> {t.latitude.toFixed(5)}, {t.longitude.toFixed(5)}</a></>
+              )}</dd>
+              <dt>Reports</dt><dd>{t.confirmations} {t.confirmations === 1 ? 'person' : 'people'}</dd>
+              <dt>Priority</dt><dd><strong>{t.priority_score}</strong> <span className="muted small">{t.priority_reason}</span></dd>
+              <dt>Assigned to</dt><dd>{t.assigned_organization_name || <span className="muted">Unassigned</span>}{t.resolution_track && <span className="badge">Track {t.resolution_track}</span>}</dd>
+              <dt>Deadline</dt><dd className={`sla sla-${t.sla_state}`}>{SLA_LABELS[t.sla_state]}{t.sla_due_at && <span style={{ fontWeight: 500 }}> · {fmtDate(t.sla_due_at)}</span>}
+                {slaLive && <span style={{ fontWeight: 500 }}> ({dueText(t.sla_due_at)})</span>}</dd>
+              {t.reopen_count > 0 && <><dt>Reopened</dt><dd>{t.reopen_count}×</dd></>}
+            </dl>
+          </div>
 
-        <div className="card">
-          <h2>Actions</h2>
-          {readOnly && <p className="muted">Oversight access is read-only.</p>}
-          {isCoord && ['new', 'needs_review', 'reopened', 'waiting_info', 'assigned'].includes(t.status) && (
-            <AssignForm ticket={t} run={run} />
+          {isCoord && t.possible_duplicate && <Duplicates ticket={t} run={run} />}
+
+          <div className="card">
+            <div className="card-head"><h2><Users size={19} color="var(--green-600)" /> Reports <span className="badge">{t.reports.length}</span></h2></div>
+            <ul className="plain">
+              {t.reports.map((r) => <ReportRow key={r.id} ticket={t} report={r} canReveal={isCoord} />)}
+            </ul>
+          </div>
+
+          {t.attachments.length > 0 && (
+            <div className="card">
+              <div className="card-head"><h2><Paperclip size={19} color="var(--green-600)" /> Photos &amp; evidence</h2></div>
+              <ul className="plain">
+                {t.attachments.map((a) => (
+                  <li key={a.id} className="row" style={{ margin: 0 }}>
+                    <span className="icon-chip sm"><FileImage size={17} /></span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <button className="link" onClick={() => downloadFile(`/tickets/${t.id}/attachments/${a.id}`)}>{a.original_name || `file ${a.id}`}</button>
+                      <div className="muted small">{a.kind} · {a.visibility} · {fmtDate(a.created_at)}</div>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
-          {t.allowed_transitions.length > 0 && <TransitionForm ticket={t} run={run} />}
-          {canVerify && <VerifyForm ticket={t} run={run} />}
-          {!readOnly && <UploadForm ticket={t} run={run} />}
-          {!readOnly && <NoteForm ticket={t} run={run} />}
+
+          {t.feedback.length > 0 && (
+            <div className="card">
+              <div className="card-head"><h2><Star size={19} color="var(--gold-600)" /> Resident feedback</h2></div>
+              <ul className="plain">
+                {t.feedback.map((f) => (
+                  <li key={f.id}><strong>{'★'.repeat(f.rating)}<span className="muted">{'★'.repeat(5 - f.rating)}</span></strong>
+                    <span className="muted small"> · via {f.channel} · {fmtDate(f.created_at)}</span>
+                    {f.comment && <div>{f.comment}</div>}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="card">
+            <div className="card-head"><h2><History size={19} color="var(--green-600)" /> History</h2></div>
+            <ol className="timeline">
+              {[...history].reverse().map((e) => (
+                <li key={e.id}>
+                  <strong style={{ textTransform: 'capitalize' }}>{e.event_type.replaceAll('_', ' ')}</strong>
+                  {e.to_status && <> → {STATUS_LABELS[e.to_status]}</>}
+                  <br /><span>{fmtDate(e.created_at)}{e.actor_name && ` · ${e.actor_name}`}</span>
+                  {e.note && <div className="note">{e.note}{e.internal && e.event_type === 'note' && <span className="badge">internal</span>}</div>}
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
-      </div>
 
-      {isCoord && t.possible_duplicate && <Duplicates ticket={t} run={run} />}
-      {isCoord && <PriorityForm ticket={t} run={run} />}
-      {(t.resolution_track === 'B' || t.microfix) && <MicroFix ticket={t} run={run} />}
-
-      {t.feedback.length > 0 && (
-        <div className="card">
-          <h2>Resident feedback</h2>
-          <ul className="plain">
-            {t.feedback.map((f) => (
-              <li key={f.id}><strong>{f.rating} / 5</strong> <span className="muted small">via {f.channel} · {fmtDate(f.created_at)}</span>
-                {f.comment && <div>{f.comment}</div>}</li>
-            ))}
-          </ul>
+        <div>
+          <div className="card subform-card">
+            <div className="card-head"><h2><Zap size={19} color="var(--gold-600)" /> Actions</h2></div>
+            {readOnly && <p className="muted">Oversight access is read-only.</p>}
+            {isCoord && ['new', 'needs_review', 'reopened', 'waiting_info', 'assigned'].includes(t.status) && (
+              <AssignForm ticket={t} run={run} />
+            )}
+            {t.allowed_transitions.length > 0 && <TransitionForm ticket={t} run={run} />}
+            {canVerify && <VerifyForm ticket={t} run={run} />}
+            {!readOnly && <UploadForm ticket={t} run={run} />}
+            {!readOnly && <NoteForm ticket={t} run={run} />}
+          </div>
+          {isCoord && <PriorityForm ticket={t} run={run} />}
+          {(t.resolution_track === 'B' || t.microfix) && <MicroFix ticket={t} run={run} />}
         </div>
-      )}
-
-      <div className="card">
-        <h2>Reports ({t.reports.length})</h2>
-        <ul className="plain">
-          {t.reports.map((r) => <ReportRow key={r.id} ticket={t} report={r} canReveal={isCoord} />)}
-        </ul>
-      </div>
-
-      {t.attachments.length > 0 && (
-        <div className="card">
-          <h2>Attachments</h2>
-          <ul className="plain">
-            {t.attachments.map((a) => (
-              <li key={a.id}>
-                <button className="link" onClick={() => downloadFile(`/tickets/${t.id}/attachments/${a.id}`)}>{a.original_name || `file ${a.id}`}</button>
-                <span className="muted small"> · {a.kind} · {a.visibility} · {fmtDate(a.created_at)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="card">
-        <h2>History</h2>
-        <ol className="timeline">
-          {history.map((e) => (
-            <li key={e.id}>
-              <span>{fmtDate(e.created_at)}</span> <strong>{e.event_type.replaceAll('_', ' ')}</strong>
-              {e.to_status && <> → {STATUS_LABELS[e.to_status]}</>}
-              {e.actor_name && <span className="muted"> by {e.actor_name}</span>}
-              {e.note && <div className="note">{e.note}{e.internal && e.event_type === 'note' && <span className="badge">internal</span>}</div>}
-            </li>
-          ))}
-        </ol>
       </div>
     </section>
   )

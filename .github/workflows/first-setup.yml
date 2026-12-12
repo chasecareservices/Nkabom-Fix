@@ -1,0 +1,64 @@
+name: First-time setup (Supabase)
+
+# Run once, by hand, from the Actions tab: creates the tables, loads the starter configuration
+# (zone, organizations, categories, deadlines; no demo accounts) and creates the first admin.
+# No Python needed on your own computer.
+#
+# Needs two repository secrets:
+#   MIGRATIONS_DATABASE_URL  the Supabase *session* pooler URL (port 5432)
+#   ADMIN_PASSWORD           the first admin's password, at least 12 characters
+# The admin's sign-in email and name are typed in when you start the run.
+# Safe to run again: tables and configuration are skipped if present, and an existing admin is left alone.
+on:
+  workflow_dispatch:
+    inputs:
+      admin_login:
+        description: "Admin sign-in email (or phone)"
+        required: true
+      admin_name:
+        description: "Admin full name"
+        required: true
+        default: "Pilot Admin"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrate-production
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      APP_ENV: production
+      DATABASE_URL: ${{ secrets.MIGRATIONS_DATABASE_URL }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+      ADMIN_LOGIN: ${{ inputs.admin_login }}
+      ADMIN_NAME: ${{ inputs.admin_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Check secrets
+        run: |
+          [ -n "$DATABASE_URL" ] || { echo "::error::Add the MIGRATIONS_DATABASE_URL repository secret first."; exit 1; }
+          [ ${#ADMIN_PASSWORD} -ge 12 ] || { echo "::error::Add the ADMIN_PASSWORD repository secret (12+ characters)."; exit 1; }
+      - name: Create tables
+        run: alembic upgrade head
+      - name: Load starter configuration
+        run: python -m app.seed --config-only
+      - name: Create first admin
+        run: |
+          set +e
+          out=$(python -m app.create_admin --login "$ADMIN_LOGIN" --name "$ADMIN_NAME" 2>&1); code=$?
+          echo "$out"
+          if [ $code -ne 0 ] && ! echo "$out" | grep -q "already exists"; then exit $code; fi

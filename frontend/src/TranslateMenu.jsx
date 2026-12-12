@@ -1,3 +1,4 @@
+import { Languages } from 'lucide-react'
 import { useState } from 'react'
 
 // Website translation through the Google Translate widget. Nothing is loaded from Google until the
@@ -29,7 +30,7 @@ export default function TranslateMenu() {
 
   return (
     <span className="translate-menu" translate="no">
-      {state === 'idle' && <button className="link" onClick={load} title="Translate this website">Translate</button>}
+      {state === 'idle' && <button className="translate-btn" onClick={load} title="Translate this website"><Languages size={16} aria-hidden="true" /> Translate</button>}
       {state === 'loading' && <span className="muted small">Loading…</span>}
       {state === 'failed' && <span className="muted small" title="Use your browser's Translate option">Translate unavailable</span>}
       <span id="nkf-translate" />

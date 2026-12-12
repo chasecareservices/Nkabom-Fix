@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { BarChart3, ListChecks, LogIn, ShieldCheck, Wrench } from 'lucide-react'
+import Logo from '../components/Logo.jsx'
 import { useAuth } from '../auth.jsx'
 import { ROLE_HOME } from '../labels.js'
 
@@ -26,19 +28,35 @@ export default function Login() {
   }
 
   return (
-    <section className="card narrow">
-      <h1>Staff sign in</h1>
-      <form onSubmit={submit}>
-        <label>Email or phone<input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required /></label>
-        <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-      </form>
-      {import.meta.env.DEV && (
-        <p className="muted small">Demo accounts: coordinator@pilot.local, steward@pilot.local, water@pilot.local,
-          works@pilot.local, waste@pilot.local, team@pilot.local, verifier@pilot.local, oversight@pilot.local —
-          password <code>pilot123</code>.</p>
-      )}
+    <section className="auth">
+      <div className="auth-panel">
+        <div className="hero-pattern" aria-hidden="true" />
+        <Logo light />
+        <h2 style={{ marginTop: '1.5rem' }}>Staff &amp; partner workspace</h2>
+        <ul>
+          <li><ListChecks size={18} /> Coordinators triage reports and assign the right fixer</li>
+          <li><Wrench size={18} /> Fixers accept jobs and upload proof when done</li>
+          <li><ShieldCheck size={18} /> Verifiers confirm fixes before anything is closed</li>
+          <li><BarChart3 size={18} /> Oversight follows deadlines and results</li>
+        </ul>
+      </div>
+      <div className="auth-form">
+        <h1>Sign in</h1>
+        <p className="muted">Use the email or phone number your coordinator registered for you.</p>
+        <form onSubmit={submit} style={{ marginTop: '1.5rem' }}>
+          <label>Email or phone<input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required autoFocus /></label>
+          <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></label>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="primary big" disabled={busy}>
+            {busy ? <><span className="spinner" aria-hidden="true" /> Signing in…</> : <><LogIn size={19} /> Sign in</>}
+          </button>
+        </form>
+        <p className="small muted" style={{ marginTop: '1.25rem' }}>Residents don’t need an account. <Link to="/report">Report a problem</Link> or <Link to="/track">track a report</Link>.</p>
+        {import.meta.env.DEV && (
+          <p className="notice gold small" style={{ marginTop: '1rem' }}>Demo accounts (development only): coordinator@pilot.local,
+            steward@pilot.local, water@pilot.local, verifier@pilot.local, oversight@pilot.local, admin@pilot.local, password pilot123.</p>
+        )}
+      </div>
     </section>
   )
 }

@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import {
+  Camera, Check, CheckCircle2, ClipboardPen, Copy, LocateFixed, Lock, MapPin, Plus, Search, Send, UserRoundCheck, X,
+} from 'lucide-react'
 import { api, submitReport } from '../api.js'
+import { CategoryIcon } from '../components/ui.jsx'
 
 const EMPTY = {
   category_code: '',
@@ -9,7 +13,7 @@ const EMPTY = {
   latitude: '',
   longitude: '',
   reporter_contact: '',
-  contact_preference: 'sms',
+  contact_preference: 'whatsapp',
   consent: false,
   consent_recorded: 'not_recorded',
   zone_code: '',
@@ -26,6 +30,9 @@ export default function ReportForm({ mode }) {
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
   const [locating, setLocating] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo])
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
   useEffect(() => {
     api('/config/categories').then(setCats).catch((e) => setError(e.message))
@@ -58,6 +65,8 @@ export default function ReportForm({ mode }) {
     setError('')
     if (!f.category_code) return setError('Choose what kind of problem it is.')
     if (!f.latitude && !f.location_text.trim()) return setError('Share your location or describe a nearby landmark.')
+    if (f.description.trim().length < 3) return setError('Add a few words describing the problem.')
+    if (steward && !f.zone_code) return setError('Choose the zone.')
     const data = {
       category_code: f.category_code,
       description: f.description,
@@ -81,41 +90,67 @@ export default function ReportForm({ mode }) {
     }
   }
 
+  const copy = () => navigator.clipboard?.writeText(result.tracking_id).then(() => setCopied(true))
+
   if (result) {
     return (
-      <section className="card narrow">
-        <h1>{result.attached_to_existing ? 'Already reported — thank you' : 'Report received'}</h1>
-        <p>{result.message}</p>
-        <p className="tracking" translate="no">{result.tracking_id}</p>
-        <p className="muted">Write this ID down. You can check progress at any time.</p>
-        <div className="row">
-          <Link className="button" to={`/track/${result.tracking_id}`}>Check status</Link>
-          <button className="secondary" onClick={() => setResult(null)}>Report another problem</button>
+      <section className="narrow">
+        <div className="card" style={{ textAlign: 'center' }}>
+          <span className="icon-chip" style={{ margin: '0 auto 1rem', width: 64, height: 64, borderRadius: 20 }}>
+            <CheckCircle2 size={34} />
+          </span>
+          <h1>{result.attached_to_existing ? 'Already reported, thank you' : 'Report received'}</h1>
+          <p className="muted">{result.attached_to_existing
+            ? 'Someone reported this problem already. Your report was added to it, which raises its priority.'
+            : 'Your report has been logged. A coordinator will send it to the team responsible.'}</p>
+          <div className="tracking-card">
+            <div style={{ textAlign: 'left' }}>
+              <div className="small muted">Your tracking number</div>
+              <p className="tracking" translate="no">{result.tracking_id}</p>
+            </div>
+            <button type="button" className="small" onClick={copy}>
+              {copied ? <><Check size={16} /> Copied</> : <><Copy size={16} /> Copy</>}
+            </button>
+          </div>
+          <p className="small muted">Write it down or take a screenshot. You’ll need it to check progress, rate the fix or reopen it.</p>
+          <div className="row wrap" style={{ justifyContent: 'center', marginTop: '1.25rem' }}>
+            <Link className="button primary" to={`/track/${result.tracking_id}`}><Search size={18} /> Follow this report</Link>
+            <button onClick={() => { setResult(null); setCopied(false) }}><Plus size={18} /> Report another problem</button>
+          </div>
         </div>
       </section>
     )
   }
 
   return (
-    <section className="card narrow">
-      <h1>{steward ? 'Steward report (on behalf of a resident)' : 'Report a problem'}</h1>
-      {steward && <p className="muted">You will be recorded as the submitter, not as the affected resident.</p>}
-      <form onSubmit={submit}>
+    <section className="narrow">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">{steward ? <><UserRoundCheck size={14} /> Steward</> : <><ClipboardPen size={14} /> New report</>}</div>
+          <h1>{steward ? 'Report for a resident' : 'Report a problem'}</h1>
+          <p>{steward
+            ? 'You will be recorded as the submitter, not as the affected resident.'
+            : 'Takes about a minute. You don’t need to give your name.'}</p>
+        </div>
+      </div>
+      <form onSubmit={submit} className="card" noValidate>
         <fieldset>
-          <legend>1. What is the problem?</legend>
+          <legend><span className="step-num">1</span> What is the problem?</legend>
           <div className="choices">
             {cats.map((c) => (
               <label key={c.code} className={`choice ${f.category_code === c.code ? 'selected' : ''}`}>
                 <input type="radio" name="category" value={c.code} checked={f.category_code === c.code}
                   onChange={set('category_code')} />
+                <CategoryIcon code={c.code} chip small />
                 {c.name}
+                {f.category_code === c.code && <CheckCircle2 size={18} className="check" aria-hidden="true" />}
               </label>
             ))}
           </div>
         </fieldset>
 
         <fieldset>
-          <legend>2. Where is it?</legend>
+          <legend><span className="step-num">2</span> Where is it?</legend>
           {steward && zones.length > 1 && (
             <label>Zone
               <select value={f.zone_code} onChange={set('zone_code')} required>
@@ -124,39 +159,64 @@ export default function ReportForm({ mode }) {
               </select>
             </label>
           )}
-          <button type="button" className="secondary" onClick={useMyLocation} disabled={locating}>
-            {locating ? 'Getting location…' : f.latitude ? 'Location captured ✓ (tap to refresh)' : 'Use my current location'}
+          <button type="button" className={f.latitude ? '' : 'primary'} onClick={useMyLocation} disabled={locating}
+            style={{ width: '100%' }}>
+            {locating ? <><span className="spinner" aria-hidden="true" /> Finding you…</>
+              : <><LocateFixed size={19} /> {f.latitude ? 'Update my location' : 'Use my current location'}</>}
           </button>
-          {f.latitude && <p className="muted small">{f.latitude}, {f.longitude}</p>}
-          <label>Nearby landmark or directions
+          {f.latitude && (
+            <div className="location-box"><MapPin size={20} />
+              <span>Location captured<span className="hint" style={{ margin: 0 }}>{f.latitude}, {f.longitude}</span></span>
+            </div>
+          )}
+          <label style={{ marginTop: f.latitude ? 0 : '1rem' }}>
+            {f.latitude ? 'Landmark ' : 'Or describe a nearby landmark '}<span className="optional">{f.latitude ? '(optional, helps the team find it)' : ''}</span>
             <input value={f.location_text} onChange={set('location_text')} maxLength={300}
               placeholder="e.g. behind the community clinic, near the blue kiosk" />
           </label>
         </fieldset>
 
         <fieldset>
-          <legend>3. Describe it</legend>
-          <textarea value={f.description} onChange={set('description')} required minLength={3} maxLength={2000} rows={3}
-            placeholder="What is wrong, and since when?" />
-          <label>Photo (optional)
-            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files[0] || null)} />
-          </label>
+          <legend><span className="step-num">3</span> Describe it</legend>
+          <label className="sr-only" htmlFor="desc">Description</label>
+          <textarea id="desc" value={f.description} onChange={set('description')} required minLength={3} maxLength={2000} rows={3}
+            placeholder="What is wrong, and since when? You can write in any language." style={{ marginTop: 0 }} />
+          <div style={{ marginTop: '0.75rem' }}>
+            {photo ? (
+              <div className="photo-preview">
+                {preview && <img src={preview} alt="Selected photo" />}
+                <span className="small" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{photo.name}</span>
+                <button type="button" className="small ghost" onClick={() => setPhoto(null)}><X size={16} /> Remove</button>
+              </div>
+            ) : (
+              <label className="dropzone">
+                <span className="icon-chip sm"><Camera size={18} /></span>
+                <span>Add a photo <span className="optional">(optional)</span><span className="hint">JPEG, PNG or WebP · helps the team see the problem</span></span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files[0] || null)} />
+              </label>
+            )}
+          </div>
         </fieldset>
 
         <fieldset>
-          <legend>4. Updates (optional)</legend>
-          <label>{steward ? "Resident's phone number" : 'Your phone number'}
+          <legend><span className="step-num">4</span> Get updates <span className="optional">(optional)</span></legend>
+          <label>{steward ? 'Resident’s phone number' : 'Your phone number'}
             <input value={f.reporter_contact} onChange={set('reporter_contact')} inputMode="tel" maxLength={200}
-              placeholder="Leave empty to stay anonymous" />
+              placeholder="Leave empty to stay anonymous" autoComplete="tel" />
+            <span className="hint"><Lock size={12} style={{ verticalAlign: '-1px' }} /> Never shown publicly. Only the coordinator can see it.</span>
           </label>
           {f.reporter_contact && (
             <>
-              <label>Send updates by
-                <select value={f.contact_preference} onChange={set('contact_preference')}>
-                  <option value="sms">SMS</option>
-                  <option value="whatsapp">WhatsApp</option>
-                </select>
-              </label>
+              <div style={{ marginBottom: '1rem' }}>
+                <div className="small" style={{ fontWeight: 600, color: 'var(--ink-2)', marginBottom: '0.35rem' }}>Send updates by</div>
+                <div className="segmented" role="radiogroup" aria-label="Send updates by">
+                  {[['whatsapp', 'WhatsApp'], ['sms', 'SMS']].map(([v, l]) => (
+                    <button type="button" key={v} role="radio" aria-checked={f.contact_preference === v}
+                      className={f.contact_preference === v ? 'on' : ''}
+                      onClick={() => setF({ ...f, contact_preference: v })}>{l}</button>
+                  ))}
+                </div>
+              </div>
               {steward ? (
                 <label>Resident consent to be contacted
                   <select value={f.consent_recorded} onChange={set('consent_recorded')}>
@@ -168,7 +228,7 @@ export default function ReportForm({ mode }) {
               ) : (
                 <label className="inline">
                   <input type="checkbox" checked={f.consent} onChange={set('consent')} />
-                  I agree to receive updates about this report. My number will not be shown publicly.
+                  I agree to receive updates about this report.
                 </label>
               )}
             </>
@@ -176,7 +236,9 @@ export default function ReportForm({ mode }) {
         </fieldset>
 
         {error && <p className="error" role="alert">{error}</p>}
-        <button type="submit" className="primary big" disabled={busy}>{busy ? 'Sending…' : 'Send report'}</button>
+        <button type="submit" className="primary big" disabled={busy}>
+          {busy ? <><span className="spinner" aria-hidden="true" /> Sending…</> : <><Send size={19} /> Send report</>}
+        </button>
       </form>
     </section>
   )
