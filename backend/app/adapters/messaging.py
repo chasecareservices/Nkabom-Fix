@@ -1,16 +1,20 @@
-"""Menu-driven conversation for text channels (mock WhatsApp now; WhatsApp/USSD/SMS later).
+"""Menu-driven conversation for text channels (WhatsApp, the mock channel, later USSD/SMS).
 
-A real provider adapter only needs to turn its webhook into
+A provider adapter only needs to turn its webhook into
 `handle_message(db, channel, sender, text)` and send the returned reply text.
 Ticket logic is untouched: the conversation ends by building a NormalizedReport.
+
+Language: replies are written in English and translated into the resident's language, which is
+detected from what they write or set with LANG <code> (e.g. LANG ak for Twi, LANG en for English).
 """
 import re
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Category, ConversationSession, Ticket
+from ..models import Category, ConversationSession, Ticket, utcnow
 from ..security import reporter_reference
+from ..services import translation
 from ..services.tickets import NormalizedReport, record_feedback, resident_reopen, submit_report
 
 _COORDS = re.compile(r"^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$")
@@ -34,15 +38,48 @@ def _menu(db: Session) -> str:
     return "\n".join(lines)
 
 
-def handle_message(db: Session, channel: str, sender: str, text: str) -> str:
-    text = (text or "").strip()
+def _language_help() -> str:
+    options = ", ".join(f"{code} = {name}" for code, name in translation.LANGUAGES.items())
+    return f"Send LANG and a code to choose your language, for example LANG ak. Options: {options}."
+
+
+def get_session(db: Session, channel: str, sender: str) -> ConversationSession:
     ref = reporter_reference(sender)
     session = db.scalar(select(ConversationSession).where(ConversationSession.channel == channel,
                                                           ConversationSession.sender_reference == ref))
     if session is None:
         session = ConversationSession(channel=channel, sender_reference=ref, step="start", data={})
         db.add(session)
+        db.flush()
+    return session
 
+
+def handle_message(db: Session, channel: str, sender: str, text: str) -> str:
+    """Process one inbound message and return the reply, in the resident's language."""
+    session = get_session(db, channel, sender)
+    session.last_inbound_at = utcnow()
+    text = (text or "").strip()
+    upper = text.upper()
+    if upper == "LANG" or upper.startswith("LANG "):
+        code = text[4:].strip().lower()
+        if code not in translation.LANGUAGES:
+            db.commit()
+            return translation.from_english(_language_help(), session.language)
+        session.language = code
+        db.commit()
+        return translation.from_english(f"Language set to {translation.LANGUAGES[code]}.", code)
+    if (session.language is None and session.step in ("start", "category") and text and not text.isdigit()
+            and upper.split()[0] not in ("STATUS", "RATE", "REOPEN", "MENU")):
+        _, detected = translation.to_english(text)  # e.g. a greeting in Twi
+        if detected:
+            session.language = detected
+    reply = _respond(db, channel, sender, text, session)
+    db.commit()
+    return translation.from_english(reply, session.language)
+
+
+def _respond(db: Session, channel: str, sender: str, text: str, session: ConversationSession) -> str:
+    ref = session.sender_reference
     upper = text.upper()
     if upper.startswith("STATUS"):
         tid = upper.replace("STATUS", "", 1).strip()
@@ -101,7 +138,11 @@ def handle_message(db: Session, channel: str, sender: str, text: str) -> str:
 
     if session.step == "description":
         data = dict(session.data)
-        data["description"] = text[:2000]
+        english, language = translation.to_english(text[:2000])
+        if language:
+            session.language = language
+        data["description"], data["language"] = english, language
+        data["original_description"] = text[:2000] if language not in (None, "en") else None
         session.data, session.step = data, "consent"
         db.commit()
         return "Can we send you updates about this report on this number? Reply 1 for YES, 2 for NO."
@@ -122,6 +163,8 @@ def handle_message(db: Session, channel: str, sender: str, text: str) -> str:
                 reporter_contact=sender,
                 contact_preference=channel if consent else "none",
                 consent_status="given" if consent else "declined",
+                language=data.get("language") or session.language or "en",
+                original_description=data.get("original_description"),
             ))
         except Exception as exc:  # validation errors from intake → friendly reply, restart
             detail = getattr(exc, "detail", "Something went wrong")

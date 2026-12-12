@@ -158,6 +158,11 @@ function ReportRow({ ticket, report: r, canReveal }) {
       <strong>#{r.id}</strong> {r.attached_as_confirmation && <span className="badge">confirmation</span>}
       <span className="muted small"> {r.source_channel} · {fmtDate(r.created_at)}{r.submitted_by_user_id && ' · via steward'} · consent: {r.consent_status}</span>
       <div>{r.description}</div>
+      {r.original_description && (
+        <div className="small muted" translate="no">
+          Original ({r.language}, translated automatically above): {r.original_description}
+        </div>
+      )}
       {r.location_text && <div className="small muted">{r.location_text}</div>}
       {r.has_contact && canReveal && (contact
         ? <div className="small">Contact: {contact} <span className="muted">(access logged)</span></div>

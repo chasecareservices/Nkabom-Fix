@@ -184,6 +184,10 @@ class Report(Base):
     consent_status: Mapped[str] = mapped_column(String(20), default="not_recorded")  # given | declined | not_recorded
     submitted_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # steward proxy
     attached_as_confirmation: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Language the resident wrote in (ISO code, e.g. "ak" for Twi). `description` holds the English text
+    # staff work from; `original_description` keeps the resident's own words when it was translated.
+    language: Mapped[str | None] = mapped_column(String(10))
+    original_description: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     ticket: Mapped[Ticket] = relationship(back_populates="reports")
@@ -249,6 +253,8 @@ class Notification(Base):
     template: Mapped[str] = mapped_column(String(60))
     body: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="queued")
+    # Why delivery failed (provider error code/message); never contains the recipient.
+    error: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -300,4 +306,18 @@ class ConversationSession(Base):
     sender_reference: Mapped[str] = mapped_column(String(100), index=True)
     step: Mapped[str] = mapped_column(String(30), default="start")
     data: Mapped[dict] = mapped_column(JSON, default=dict)
+    language: Mapped[str | None] = mapped_column(String(10))
+    # WhatsApp allows free-form replies only within 24 h of the resident's last message.
+    last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ProcessedMessage(Base):
+    """Provider message IDs already handled, so webhook retries are not processed twice."""
+
+    __tablename__ = "processed_messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(30))
+    message_id: Mapped[str] = mapped_column(String(200))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (UniqueConstraint("provider", "message_id"),)

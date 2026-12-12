@@ -1,16 +1,22 @@
 """Notification service: templates + a provider interface.
 
-Every message goes into the `notifications` outbox. The MockProvider marks it
-sent immediately; a WhatsApp/SMS provider can replace it later without
-changing callers.
+Every message goes into the `notifications` outbox. WhatsApp messages go through the
+WhatsApp Cloud API when it is configured; every other channel (and WhatsApp when it is
+not configured) uses the MockProvider, which marks messages sent immediately so the
+outbox can be reviewed. Resident messages are translated into the resident's language.
 """
+from datetime import timedelta
 from typing import Protocol
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import MessageTemplate, Notification, Role, Ticket, User, utcnow
-from ..security import decrypt_contact, mask_contact
+from ..adapters import whatsapp
+from ..config import settings
+from ..models import ConversationSession, MessageTemplate, Notification, Role, Ticket, User, utcnow
+from ..security import decrypt_contact, mask_contact, reporter_reference
+from . import translation
+from .triage import aware
 
 TEMPLATES: dict[str, str] = {
     "report_received": "Thank you. Your report is logged as {tracking_id}. We will update you as it progresses.",
@@ -47,6 +53,27 @@ class MockProvider:
 
 
 provider: Provider = MockProvider()
+
+
+def whatsapp_session(db: Session, raw_recipient: str | None) -> ConversationSession | None:
+    ref = reporter_reference(raw_recipient)
+    if not ref:
+        return None
+    return db.scalar(select(ConversationSession).where(ConversationSession.channel == "whatsapp",
+                                                       ConversationSession.sender_reference == ref))
+
+
+def _deliver(db: Session, n: Notification, raw_recipient: str | None) -> None:
+    if n.channel == "whatsapp" and settings.whatsapp_enabled and raw_recipient and "@" not in raw_recipient:
+        session = whatsapp_session(db, raw_recipient)
+        last = aware(session.last_inbound_at) if session and session.last_inbound_at else None
+        in_window = last is not None and utcnow() - last < timedelta(hours=whatsapp.SESSION_WINDOW_HOURS)
+        ok, error = whatsapp.send(raw_recipient, n.body, use_template=not in_window)
+    else:
+        ok, error = provider.send(n, raw_recipient), None
+    n.status = "sent" if ok else "failed"
+    n.sent_at = utcnow() if ok else None
+    n.error = error
 
 
 PLACEHOLDERS = {"tracking_id", "category", "organization", "due", "note"}
@@ -101,11 +128,7 @@ def _queue(db: Session, *, ticket: Ticket | None, audience: str, channel: str, r
         body=body,
     )
     db.add(n)
-    if provider.send(n, raw_recipient):
-        n.status = "sent"
-        n.sent_at = utcnow()
-    else:
-        n.status = "failed"
+    _deliver(db, n, raw_recipient)
     return n
 
 
@@ -120,8 +143,13 @@ def notify_residents(db: Session, ticket: Ticket, template: str, only_report_id:
         if report.contact_preference == "none":
             continue
         channel = report.contact_preference or report.source_channel
-        _queue(db, ticket=ticket, audience="resident", channel=channel,
-               raw_recipient=decrypt_contact(report.reporter_contact_encrypted), template=template, body=body)
+        raw = decrypt_contact(report.reporter_contact_encrypted)
+        language = report.language
+        if channel == "whatsapp":
+            session = whatsapp_session(db, raw)
+            language = (session.language if session and session.language else None) or language
+        _queue(db, ticket=ticket, audience="resident", channel=channel, raw_recipient=raw, template=template,
+               body=translation.from_english(body, language))
 
 
 def notify_staff(db: Session, ticket: Ticket, template: str, audience: str, users: list[User], **extra) -> None:

@@ -32,7 +32,7 @@ export default function Outbox() {
             {rows.map((n) => (
               <tr key={n.id}>
                 <td className="nowrap">{fmtDate(n.created_at)}</td>
-                <td>{n.audience}: {n.recipient_ref}</td><td>{n.channel}</td><td>{n.template}</td><td>{n.body}</td>
+                <td>{n.audience}: {n.recipient_ref}</td><td>{n.channel}</td><td>{n.template}</td><td>{n.body}{n.error && <div className="error small">Not delivered: {n.error}</div>}</td>
               </tr>
             ))}
           </tbody>

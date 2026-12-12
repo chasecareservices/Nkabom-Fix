@@ -54,7 +54,7 @@ export default function Track() {
       {error && <p className="error">{error}</p>}
       {data && (
         <>
-          <h2>{data.tracking_id}</h2>
+          <h2 translate="no">{data.tracking_id}</h2>
           <p><strong>{data.category}</strong> · reported {data.reported_on}</p>
           <p className={`status big status-${data.status}`}>{data.status_label}</p>
           <ol className="timeline">

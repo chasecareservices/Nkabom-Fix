@@ -92,11 +92,29 @@ def decrypt_contact(value: str | None) -> str | None:
     return _fernet().decrypt(value.encode()).decode() if value else None
 
 
+def normalize_phone(value: str) -> str:
+    """International digits only, no '+': '+233 24 400 0000' and '0244000000' both become '233244000000'.
+
+    This is also the WhatsApp ID format, so a resident is the same person on the web form and on WhatsApp.
+    """
+    digits = "".join(ch for ch in value if ch.isdigit())
+    if value.strip().startswith("00"):
+        digits = digits[2:]
+    elif digits.startswith("0"):
+        digits = settings.default_country_code + digits[1:]
+    return digits
+
+
+def normalize_contact(contact: str) -> str:
+    contact = contact.strip()
+    return contact.lower() if "@" in contact else normalize_phone(contact)
+
+
 def reporter_reference(contact: str | None) -> str | None:
     """Keyed hash so unique confirmations can be counted without storing the raw number in clear."""
     if not contact:
         return None
-    normalized = "".join(ch for ch in contact.lower() if ch.isalnum() or ch in "@.+")
+    normalized = normalize_contact(contact)
     return hmac.new(settings.jwt_secret.encode(), normalized.encode(), hashlib.sha256).hexdigest()[:32]
 
 

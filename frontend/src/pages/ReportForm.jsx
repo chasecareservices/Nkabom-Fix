@@ -86,7 +86,7 @@ export default function ReportForm({ mode }) {
       <section className="card narrow">
         <h1>{result.attached_to_existing ? 'Already reported — thank you' : 'Report received'}</h1>
         <p>{result.message}</p>
-        <p className="tracking">{result.tracking_id}</p>
+        <p className="tracking" translate="no">{result.tracking_id}</p>
         <p className="muted">Write this ID down. You can check progress at any time.</p>
         <div className="row">
           <Link className="button" to={`/track/${result.tracking_id}`}>Check status</Link>
