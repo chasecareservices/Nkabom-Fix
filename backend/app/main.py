@@ -6,7 +6,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
-from .db import Base, SessionLocal, engine
+from .db import SessionLocal
+from .migrate import upgrade
 from .routers import admin, auth_config, intake, reporting_public, tickets
 from .seed import seed
 from .services.tickets import run_escalations
@@ -28,10 +29,12 @@ async def _escalation_loop():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Pilot: create tables on start. Introduce Alembic migrations before the first real deployment.
-    Base.metadata.create_all(engine)
-    with SessionLocal() as db:
-        seed(db)
+    settings.check_production_safety()
+    if settings.auto_migrate:
+        upgrade()
+    if settings.seed_demo_data:
+        with SessionLocal() as db:
+            seed(db)
     task = asyncio.create_task(_escalation_loop()) if settings.run_background_jobs else None
     yield
     if task:

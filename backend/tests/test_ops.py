@@ -1,0 +1,23 @@
+import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+
+from app.config import Settings
+from app.db import Base, engine
+
+
+def test_migrations_match_models(client):
+    """Fails if a model changed without a new migration (run: alembic revision --autogenerate)."""
+    with engine.connect() as conn:
+        diff = compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True}), Base.metadata)
+    assert diff == []
+
+
+def test_production_refuses_unsafe_defaults():
+    with pytest.raises(RuntimeError) as exc:
+        Settings(app_env="production", database_url="sqlite:///x.db", seed_demo_data=True).check_production_safety()
+    msg = str(exc.value)
+    for needle in ("JWT_SECRET", "CONTACT_ENCRYPTION_KEY", "PostgreSQL", "SEED_DEMO_DATA"):
+        assert needle in msg
+    Settings(app_env="production", jwt_secret="x" * 40, contact_encryption_key="k",
+             database_url="postgresql+psycopg://db/x", seed_demo_data=False).check_production_safety()

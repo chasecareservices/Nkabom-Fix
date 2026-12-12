@@ -13,10 +13,15 @@ def _opt_float(name: str) -> float | None:
     return float(raw) if raw not in (None, "") else None
 
 
+DEV_JWT_SECRET = "dev-only-insecure-secret-change-me-before-any-deployment"
+
+
 @dataclass(frozen=True)
 class Settings:
+    # "development" (default) or "production". Production refuses unsafe defaults and never seeds demo accounts.
+    app_env: str = os.getenv("APP_ENV", "development")
     database_url: str = os.getenv("DATABASE_URL", "sqlite:///./nkabom.db")
-    jwt_secret: str = os.getenv("JWT_SECRET", "dev-only-insecure-secret-change-me-before-any-deployment")
+    jwt_secret: str = os.getenv("JWT_SECRET", DEV_JWT_SECRET)
     jwt_ttl_minutes: int = int(os.getenv("JWT_TTL_MINUTES", "720"))
     contact_encryption_key: str = os.getenv("CONTACT_ENCRYPTION_KEY", "")
     upload_dir: str = os.getenv("UPLOAD_DIR", "./uploads")
@@ -38,6 +43,28 @@ class Settings:
     public_location_decimals: int = int(os.getenv("PUBLIC_LOCATION_DECIMALS", "3"))
     public_rate_limit_per_minute: int = int(os.getenv("PUBLIC_RATE_LIMIT_PER_MINUTE", "30"))
     pilot_operating_cost: float | None = _opt_float("PILOT_OPERATING_COST")
+    auto_migrate: bool = os.getenv("AUTO_MIGRATE", "1") == "1"
+    seed_demo_data: bool = os.getenv("SEED_DEMO_DATA", "0" if os.getenv("APP_ENV") == "production" else "1") == "1"
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env == "production"
+
+    def check_production_safety(self) -> None:
+        """Fail fast instead of running a production pilot with development secrets."""
+        if not self.is_production:
+            return
+        problems = []
+        if self.jwt_secret == DEV_JWT_SECRET or len(self.jwt_secret) < 32:
+            problems.append("JWT_SECRET must be set to a random value of at least 32 characters")
+        if not self.contact_encryption_key:
+            problems.append("CONTACT_ENCRYPTION_KEY must be set (Fernet key)")
+        if self.database_url.startswith("sqlite"):
+            problems.append("DATABASE_URL must point to PostgreSQL in production")
+        if self.seed_demo_data:
+            problems.append("SEED_DEMO_DATA must be 0 in production (demo accounts use a public password)")
+        if problems:
+            raise RuntimeError("Unsafe production configuration:\n  - " + "\n  - ".join(problems))
 
 
 settings = Settings()

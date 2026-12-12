@@ -1,0 +1,79 @@
+# Pilot deployment: PostgreSQL + API + web front end, optionally with automatic HTTPS.
+#
+#   cp .env.example .env      # then fill in the secrets
+#   docker compose up -d --build                    # http://localhost:8080
+#   docker compose --profile https up -d --build    # https://$DOMAIN (ports 80/443 must reach this host)
+#
+# First-time setup:
+#   docker compose exec backend python -m app.create_admin --login you@example.org --name "Your Name"
+#   docker compose exec backend python -m app.seed --config-only    # optional starter categories/organizations/SLAs
+
+services:
+  db:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nkabom
+      POSTGRES_USER: nkabom
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nkabom -d nkabom"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-0}
+      DATABASE_URL: postgresql+psycopg://nkabom:${POSTGRES_PASSWORD}@db:5432/nkabom
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      CONTACT_ENCRYPTION_KEY: ${CONTACT_ENCRYPTION_KEY:?Set CONTACT_ENCRYPTION_KEY in .env}
+      CORS_ORIGINS: ${PUBLIC_URL:-http://localhost:8080}
+      PILOT_OPERATING_COST: ${PILOT_OPERATING_COST:-}
+    volumes:
+      - uploads:/data/uploads
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine}
+        NGINX_IMAGE: ${NGINX_IMAGE:-nginx:1.27-alpine}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${WEB_PORT:-8080}:80"
+
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2-alpine}
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - web
+    environment:
+      DOMAIN: ${DOMAIN:-}  # required for this profile: the public domain name
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:

@@ -6,7 +6,7 @@ setup in Week 0 — replace them with the confirmed zone and partner agreements.
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .db import Base, SessionLocal, engine
+from .db import SessionLocal
 from .models import Category, Organization, Role, SLAPolicy, User, Zone
 from .security import hash_password
 
@@ -19,7 +19,8 @@ PILOT_ZONE_POLYGON = {
 }
 
 
-def seed(db: Session) -> bool:
+def seed(db: Session, demo_users: bool = True) -> bool:
+    """Starter configuration (zone, organizations, categories, SLAs) plus, optionally, demo accounts."""
     if db.scalar(select(Zone.id).limit(1)):
         return False
 
@@ -68,6 +69,10 @@ def seed(db: Session) -> bool:
     for c in cats.values():
         db.add(SLAPolicy(category_id=c.id, organization_type=None, duration_hours=168, escalation_rules=rules))
 
+    if not demo_users:
+        db.commit()
+        return True
+
     pw = hash_password(DEMO_PASSWORD)
     users = [
         ("admin@pilot.local", "Pilot Admin", Role.admin, "coord"),
@@ -89,11 +94,26 @@ def seed(db: Session) -> bool:
 
 
 def main() -> None:
-    Base.metadata.create_all(engine)
+    import argparse
+
+    from .config import settings
+    from .migrate import upgrade
+
+    parser = argparse.ArgumentParser(description="Load starter pilot configuration.")
+    parser.add_argument("--config-only", action="store_true",
+                        help="Load zone, organizations, categories and SLA policies without demo accounts")
+    args = parser.parse_args()
+    demo = not args.config_only
+    if demo and settings.is_production:
+        raise SystemExit("Refusing to create demo accounts in production. Use --config-only.")
+
+    upgrade()
     with SessionLocal() as db:
-        created = seed(db)
-    print("Seeded pilot data." if created else "Data already present; nothing to do.")
-    if created:
+        created = seed(db, demo_users=demo)
+    print("Loaded starter configuration." if created else "Configuration already present; nothing to do.")
+    if created and not demo:
+        print("Review it under Settings: the zone boundary, organizations and SLA hours are placeholders.")
+    if created and demo:
         print(f"Demo logins (password '{DEMO_PASSWORD}'): coordinator@pilot.local, steward@pilot.local, "
               "water@pilot.local, works@pilot.local, waste@pilot.local, team@pilot.local, "
               "verifier@pilot.local, oversight@pilot.local, admin@pilot.local")

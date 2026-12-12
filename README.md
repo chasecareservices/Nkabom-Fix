@@ -16,7 +16,8 @@ Project context lives in [`docs/`](docs/). The build plan and open decisions are
 |---|---|
 | `backend/` | Python API: FastAPI + SQLAlchemy. SQLite by default, PostgreSQL via `DATABASE_URL`. |
 | `frontend/` | React (Vite) app: resident form, tracking, public status, messaging demo, staff console. |
-| `docs/` | Project brief, requirements, architecture, pilot operations plan, build plan. |
+| `docs/` | Project brief, requirements, architecture, pilot operations plan, build plan, deployment guide. |
+| `scripts/` | Backup and restore. |
 
 ## Run it locally
 
@@ -27,12 +28,12 @@ Needs Python 3.11+ and Node 20+.
 ```bash
 cd backend
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 uvicorn app.main:app --reload
 ```
 
-On first start it creates the tables and seeds a placeholder pilot zone, categories, organizations,
-SLA policies and demo accounts.
+On first start it applies the database migrations and seeds a placeholder pilot zone, categories,
+organizations, SLA policies and demo accounts (development mode only).
 
 **Frontend** (http://localhost:5173, proxies `/api` to the backend):
 
@@ -47,6 +48,23 @@ npm run dev
 ```bash
 cd backend && python -m pytest
 ```
+
+To run them against PostgreSQL, set `TEST_DATABASE_URL=postgresql+psycopg://user:pass@host/dbname`.
+GitHub Actions runs the backend tests on SQLite and PostgreSQL, lints and builds the frontend, and builds
+the Docker images on every pull request.
+
+**Database changes:** after changing `backend/app/models.py`, create a migration and commit it:
+
+```bash
+cd backend && alembic revision --autogenerate -m "describe the change"
+```
+
+A test fails if the models and migrations drift apart.
+
+## Deploy
+
+See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): Docker Compose with PostgreSQL, automatic HTTPS,
+first-admin setup, and backup/restore scripts.
 
 ### Demo accounts (development only)
 
@@ -104,5 +122,6 @@ Things are deactivated rather than deleted, so ticket history stays intact. Ever
 
 ## Configuration
 
-See [`backend/.env.example`](backend/.env.example). Set `JWT_SECRET` and `CONTACT_ENCRYPTION_KEY`
-before any shared deployment.
+For local development see [`backend/.env.example`](backend/.env.example); for deployment, the root
+[`.env.example`](.env.example). With `APP_ENV=production` the API refuses to start without strong secrets
+and PostgreSQL, and never creates demo accounts.
