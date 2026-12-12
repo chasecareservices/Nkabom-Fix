@@ -1,7 +1,8 @@
 from datetime import timedelta
 
 from ..models import ACTIVE_STATUSES, MicroFixProject, Ticket, TicketStatus as S, User, utcnow
-from ..schemas import AttachmentOut, CategoryOut, EventOut, MicroFixOut, ReportOut, TicketDetail, TicketSummary
+from ..schemas import (AttachmentOut, CategoryOut, EventOut, FeedbackOut, MicroFixOut, ReportOut, TicketDetail,
+                       TicketSummary)
 from ..services.tickets import allowed_transitions
 from ..services.triage import aware, unique_confirmations
 
@@ -55,7 +56,7 @@ def ticket_summary(t: Ticket) -> TicketSummary:
     return TicketSummary(**_summary_fields(t))
 
 
-def ticket_detail(t: Ticket, user: User, microfix: MicroFixProject | None) -> TicketDetail:
+def ticket_detail(t: Ticket, user: User, microfix: MicroFixProject | None, feedback=()) -> TicketDetail:
     reports = [
         ReportOut(
             id=r.id, source_channel=r.source_channel, description=r.description, latitude=r.latitude,
@@ -80,6 +81,8 @@ def ticket_detail(t: Ticket, user: User, microfix: MicroFixProject | None) -> Ti
         attachments=[AttachmentOut.model_validate(a) for a in t.attachments],
         allowed_transitions=allowed_transitions(user, t),
         microfix=MicroFixOut.model_validate(microfix) if microfix else None,
+        feedback=[FeedbackOut(id=f.id, rating=f.rating, comment=f.comment, channel=f.channel,
+                              created_at=aware(f.created_at)) for f in feedback],
     )
 
 

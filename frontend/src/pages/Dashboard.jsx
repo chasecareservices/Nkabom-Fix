@@ -5,8 +5,9 @@ import { STATUS_LABELS } from '../labels.js'
 const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`)
 const hrs = (v) => (v == null ? '—' : v < 48 ? `${v} h` : `${(v / 24).toFixed(1)} days`)
 
-function Breakdown({ title, data, labels }) {
-  const entries = Object.entries(data || {}).sort((a, b) => b[1] - a[1])
+function Breakdown({ title, data, labels, keepOrder }) {
+  const entries = Object.entries(data || {})
+  if (!keepOrder) entries.sort((a, b) => b[1] - a[1])
   const max = Math.max(1, ...entries.map(([, v]) => v))
   return (
     <div className="card">
@@ -52,6 +53,9 @@ export default function Dashboard() {
     ['Overdue open tickets', m.overdue_open_tickets],
     ['Verified closed', m.closed_tickets],
     ['Reopened', m.reopened_tickets],
+    ['Resident rating', m.satisfaction.average_rating != null ? `${m.satisfaction.average_rating} / 5` : '—'],
+    ['Satisfied (4–5)', pct(m.satisfaction.satisfied_rate)],
+    ['Feedback response rate', pct(m.satisfaction.response_rate)],
     ['Cost per report', m.cost_per_report ?? '—'],
     ['Cost per closed ticket', m.cost_per_closed_ticket ?? '—'],
   ]
@@ -80,6 +84,8 @@ export default function Dashboard() {
         <Breakdown title="Reports by channel" data={m.reports_by_channel} />
         <Breakdown title="Tickets by category" data={m.tickets_by_category} />
         <Breakdown title="Tickets by responder" data={m.tickets_by_responder} />
+        <Breakdown title={`Resident ratings (${m.satisfaction.responses} responses)`} data={m.satisfaction.ratings}
+          labels={{ 1: '1 – very unhappy', 2: '2', 3: '3', 4: '4', 5: '5 – very happy' }} keepOrder />
         <div className="card">
           <h3>Resolution tracks</h3>
           <p>Track A (institutional): {m.track_outcomes.A.closed} closed of {m.track_outcomes.A.tickets}</p>

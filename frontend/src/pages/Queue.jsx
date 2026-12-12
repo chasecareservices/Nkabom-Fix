@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import { SLA_LABELS, STATUS_LABELS, dueText, fmtDate } from '../labels.js'
+
+// Loaded only when the map is opened, so the list view stays light on mobile data.
+const TicketMap = lazy(() => import('./TicketMap.jsx'))
 
 const PRESETS = [
   ['Needs triage', { status: 'new,needs_review,reopened' }],
@@ -20,6 +23,7 @@ export default function Queue() {
   const [cats, setCats] = useState([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const view = params.get('view') === 'map' ? 'map' : 'list'
 
   useEffect(() => { api('/config/categories').then(setCats) }, [])
 
@@ -27,6 +31,7 @@ export default function Queue() {
     setLoading(true)
     const qs = new URLSearchParams(params)
     if (qs.get('mine') === '1') qs.set('mine', 'true')
+    qs.delete('view')
     api(`/tickets?${qs}`).then(setRows).catch((e) => setError(e.message)).finally(() => setLoading(false))
   }, [params])
 
@@ -43,7 +48,7 @@ export default function Queue() {
       <div className="row wrap">
         {PRESETS.map(([label, preset]) => (
           <button key={label} className="secondary small"
-            onClick={() => setParams(new URLSearchParams({ ...(params.get('mine') ? { mine: '1' } : {}), ...preset }))}>
+            onClick={() => setParams(new URLSearchParams({ ...(params.get('mine') ? { mine: '1' } : {}), ...(params.get('view') ? { view: params.get('view') } : {}), ...preset }))}>
             {label}
           </button>
         ))}
@@ -56,8 +61,17 @@ export default function Queue() {
         <input placeholder="Search ID, description, landmark" defaultValue={params.get('q') || ''}
           onKeyDown={(e) => e.key === 'Enter' && setFilter('q', e.target.value)} aria-label="Search" />
       </div>
+      <div className="row">
+        <div className="toggle" role="group" aria-label="View">
+          <button className={view === 'list' ? 'primary small' : 'secondary small'} onClick={() => setFilter('view', '')}>List</button>
+          <button className={view === 'map' ? 'primary small' : 'secondary small'} onClick={() => setFilter('view', 'map')}>Map</button>
+        </div>
+        <span className="muted small">{rows.length} ticket(s)</span>
+      </div>
       {error && <p className="error">{error}</p>}
-      {loading ? <p className="muted">Loading…</p> : (
+      {loading ? <p className="muted">Loading…</p> : view === 'map' ? (
+        <Suspense fallback={<p className="muted">Loading map…</p>}><TicketMap tickets={rows} /></Suspense>
+      ) : (
         <div className="table-wrap">
           <table>
             <thead>

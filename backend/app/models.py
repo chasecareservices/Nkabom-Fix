@@ -7,7 +7,7 @@ is fine at one-zone scale; swap to PostGIS queries when expanding.
 from datetime import datetime, timezone
 from enum import StrEnum
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -251,6 +251,22 @@ class Notification(Base):
     status: Mapped[str] = mapped_column(String(20), default="queued")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Feedback(Base):
+    """Resident satisfaction after closure (pilot scorecard). One response per respondent per ticket."""
+
+    __tablename__ = "feedback"
+    __table_args__ = (UniqueConstraint("ticket_id", "respondent_key", name="uq_feedback_ticket_respondent"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id"), index=True)
+    rating: Mapped[int] = mapped_column(Integer)  # 1 (very unhappy) .. 5 (very happy)
+    comment: Mapped[str | None] = mapped_column(Text)
+    channel: Mapped[str] = mapped_column(String(30))
+    # Reporter's keyed hash for messaging channels; "web" for the tracking page.
+    respondent_key: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class MessageTemplate(Base):

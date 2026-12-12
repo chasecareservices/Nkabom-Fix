@@ -20,7 +20,7 @@ Choices made for the pilot (revisit as noted):
 
 - **Database**: SQLite by default, PostgreSQL via `DATABASE_URL`. Coordinates are stored as lat/lng and
   distance is computed in Python (haversine) — fine for one zone. Move to PostGIS when expanding.
-- **Schema management**: `create_all` on start. **Add Alembic migrations before the first real deployment.**
+- **Schema management**: Alembic migrations (`backend/migrations/`), applied on start.
 - **Auth**: built-in staff accounts (PBKDF2 password hashes, JWT). Residents need no account.
 - **File storage**: local disk (`UPLOAD_DIR`). Swap for private object storage in deployment.
 - **Background jobs**: in-process loop for SLA checks. Use a real scheduler/queue when running >1 worker.
@@ -41,15 +41,17 @@ Choices made for the pilot (revisit as noted):
 
 ## Next sprint candidates
 
-1. Alembic migrations; PostgreSQL in CI.
+1. ~~Alembic migrations; PostgreSQL in CI.~~ Done in sprint 3.
 2. ~~Admin screens to configure zones, categories, SLA policies, organizations, users and message templates.~~
    Done in sprint 2 (Settings page). `seed.py` now only provides demo starting data.
 3. Real WhatsApp adapter (webhook → `handle_message`), then USSD/SMS — after providers are chosen.
 4. Multi-language message templates.
 5. ~~Audit log view~~ (done, admin only); data export in JSON.
-6. Map view of tickets (lightweight, low-bandwidth tiles).
-7. Deployment setup (managed hosting, HTTPS, backups and a tested restore).
-8. Resident satisfaction prompt after closure.
+6. ~~Map view of tickets.~~ Done in sprint 4 (Leaflet + OpenStreetMap tiles). OpenStreetMap's public tile
+   server suits pilot-scale use with attribution; switch to a paid or self-hosted tile provider if usage grows.
+7. ~~Deployment setup (HTTPS, backups and a tested restore).~~ Done in sprint 3 (`docs/DEPLOYMENT.md`);
+   still needs a chosen host and a real domain.
+8. ~~Resident satisfaction prompt after closure~~ and ~~weekly anonymized public summary~~. Done in sprint 4.
 
 ## Decisions still open (from the brief)
 
@@ -57,7 +59,7 @@ These need an answer from the project team; current placeholders are in brackets
 
 | Decision | Placeholder in code |
 |---|---|
-| Hosting environment | None yet — runs locally |
+| Hosting environment | Not chosen — any Docker host works (`docs/DEPLOYMENT.md`) |
 | Authentication provider | Built-in email + password |
 | Geospatial database | Not required; PostGIS optional later |
 | File-storage provider | Local disk |

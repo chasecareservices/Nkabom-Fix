@@ -22,7 +22,10 @@ TEMPLATES: dict[str, str] = {
     "ticket_in_progress": "Update on {tracking_id}: work has started.",
     "ticket_waiting_info": "Update on {tracking_id}: the team needs more information. A steward may contact you.",
     "ticket_resolved": "Update on {tracking_id}: the team reports it is fixed. It is now being verified.",
-    "ticket_closed": "{tracking_id} is verified as fixed and closed. Reply REOPEN {tracking_id} if it is not fixed.",
+    "ticket_closed": (
+        "{tracking_id} is fixed and closed. Rate it: reply RATE {tracking_id} 1-5 (5 = very happy). "
+        "Not fixed? Reply REOPEN {tracking_id}"
+    ),
     "ticket_reopened": "{tracking_id} has been reopened and will be reviewed again.",
     "ticket_rejected": "{tracking_id} could not be actioned: {note}",
     "responder_assigned": "New ticket {tracking_id} ({category}) assigned to your team. Due {due}.",

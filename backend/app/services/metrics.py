@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..models import ACTIVE_STATUSES, Report, Ticket, TicketStatus as S, utcnow
+from ..models import ACTIVE_STATUSES, Feedback, Report, Ticket, TicketStatus as S, utcnow
 from .triage import aware
 
 
@@ -55,6 +55,17 @@ def summary(db: Session, *, zone_id: int | None = None, category_id: int | None 
         tt = [t for t in tickets if t.resolution_track == track]
         track_outcomes[track] = {"tickets": len(tt), "closed": sum(1 for t in tt if t.status == S.closed)}
 
+    closed_ids = {t.id for t in closed}
+    fb = db.scalars(select(Feedback).where(Feedback.ticket_id.in_(closed_ids))).all() if closed_ids else []
+    rated_tickets = {f.ticket_id for f in fb}
+    satisfaction = {
+        "responses": len(fb),
+        "average_rating": round(sum(f.rating for f in fb) / len(fb), 2) if fb else None,
+        "satisfied_rate": round(sum(1 for f in fb if f.rating >= 4) / len(fb), 3) if fb else None,
+        "response_rate": round(len(rated_tickets) / len(closed), 3) if closed else None,
+        "ratings": {str(k): sum(1 for f in fb if f.rating == k) for k in range(1, 6)},
+    }
+
     cost = settings.pilot_operating_cost
     return {
         "reports_received": n_reports,
@@ -73,6 +84,7 @@ def summary(db: Session, *, zone_id: int | None = None, category_id: int | None 
         "overdue_open_tickets": len(overdue_open),
         "reopened_tickets": sum(1 for t in tickets if t.reopen_count > 0),
         "track_outcomes": track_outcomes,
+        "satisfaction": satisfaction,
         "cost_per_report": round(cost / n_reports, 2) if cost and n_reports else None,
         "cost_per_closed_ticket": round(cost / len(closed), 2) if cost and closed else None,
         "definitions": {
@@ -80,5 +92,6 @@ def summary(db: Session, *, zone_id: int | None = None, category_id: int | None 
             "first_response": "Ticket creation → responder accepts the ticket",
             "closure": "Ticket creation → verified closure",
             "sla_compliance": "Closed tickets closed on or before their SLA deadline ÷ closed tickets with an SLA",
+            "satisfied_rate": "Ratings of 4 or 5 ÷ all ratings (1–5) given after verified closure",
         },
     }

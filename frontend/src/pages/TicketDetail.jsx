@@ -93,6 +93,18 @@ export default function TicketDetail() {
       {isCoord && <PriorityForm ticket={t} run={run} />}
       {(t.resolution_track === 'B' || t.microfix) && <MicroFix ticket={t} run={run} />}
 
+      {t.feedback.length > 0 && (
+        <div className="card">
+          <h2>Resident feedback</h2>
+          <ul className="plain">
+            {t.feedback.map((f) => (
+              <li key={f.id}><strong>{f.rating} / 5</strong> <span className="muted small">via {f.channel} · {fmtDate(f.created_at)}</span>
+                {f.comment && <div>{f.comment}</div>}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="card">
         <h2>Reports ({t.reports.length})</h2>
         <ul className="plain">

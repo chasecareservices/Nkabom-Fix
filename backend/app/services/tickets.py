@@ -12,6 +12,7 @@ from ..models import (
     ACTIVE_STATUSES,
     AuditLog,
     Category,
+    Feedback,
     Organization,
     Report,
     Role,
@@ -371,6 +372,27 @@ def resident_reopen(db: Session, ticket: Ticket, reason: str) -> Ticket:
     db.commit()
     db.refresh(ticket)
     return ticket
+
+
+def record_feedback(db: Session, ticket: Ticket, *, rating: int, comment: str | None, channel: str,
+                    respondent_key: str) -> Feedback:
+    """Store or update one resident's satisfaction rating for a closed ticket."""
+    if ticket.status != S.closed:
+        bad("Feedback can be given once the problem is verified as fixed", 409)
+    if not 1 <= rating <= 5:
+        bad("Rating must be a number from 1 to 5")
+    comment = (comment or "").strip()[:1000] or None
+    fb = db.scalar(select(Feedback).where(Feedback.ticket_id == ticket.id, Feedback.respondent_key == respondent_key))
+    if fb is None:
+        fb = Feedback(ticket_id=ticket.id, rating=rating, comment=comment, channel=channel,
+                      respondent_key=respondent_key)
+        db.add(fb)
+    else:
+        fb.rating, fb.comment, fb.channel = rating, comment, channel
+    add_event(db, ticket, "feedback_received", None, note=f"Resident rated {rating}/5 via {channel}"
+              + (f": {comment}" if comment else ""))
+    db.commit()
+    return fb
 
 
 # ---------------------------------------------------------------- merge
