@@ -59,7 +59,8 @@ def ticket_summary(t: Ticket) -> TicketSummary:
 def ticket_detail(t: Ticket, user: User, microfix: MicroFixProject | None, feedback=()) -> TicketDetail:
     reports = [
         ReportOut(
-            id=r.id, source_channel=r.source_channel, description=r.description, latitude=r.latitude,
+            id=r.id, source_channel=r.source_channel, description=r.description, language=r.language,
+            original_description=r.original_description, latitude=r.latitude,
             longitude=r.longitude, location_text=r.location_text, consent_status=r.consent_status,
             contact_preference=r.contact_preference, has_contact=bool(r.reporter_contact_encrypted),
             submitted_by_user_id=r.submitted_by_user_id, attached_as_confirmation=r.attached_as_confirmation,

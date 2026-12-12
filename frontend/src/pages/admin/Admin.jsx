@@ -109,10 +109,12 @@ export default function Admin() {
       {tab === 'users' && isAdmin && (
         <ConfigTable title="Users" path="/admin/users"
           intro="Staff and steward accounts. Responders must belong to an organization. Disable accounts instead of deleting them."
-          empty={{ name: '', phone_or_email: '', role: 'steward', organization_id: '', password: '', status: 'active' }}
+          empty={{ name: '', phone_or_email: '', alert_phone: '', role: 'steward', organization_id: '', password: '', status: 'active' }}
           fields={[
             { key: 'name', label: 'Name', type: 'text', required: true },
             { key: 'phone_or_email', label: 'Login (email or phone)', type: 'text', required: true, createOnly: true, showInList: true },
+            { key: 'alert_phone', label: 'WhatsApp number for job alerts', type: 'text', showInList: true,
+              placeholder: '+233 24 400 0000' },
             { key: 'role', label: 'Role', type: 'select', required: true, options: ROLES },
             { key: 'organization_id', label: 'Organization', type: 'select', numeric: true, options: orgOptions },
             { key: 'status', label: 'Status', type: 'select', required: true, editOnly: true, showInList: true,

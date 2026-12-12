@@ -144,3 +144,10 @@ tr.inactive td:last-child { text-decoration: none; }
 .legend { list-style: none; padding: 0; margin: 0.5rem 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.85rem; }
 .legend .dot { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 50%; margin-right: 0.35rem; vertical-align: -0.1rem; border: 1px solid #fff; box-shadow: 0 0 0 1px #ccc; }
 .toggle { display: inline-flex; gap: 0.25rem; }
+
+/* Google Translate widget: keep it compact in the top bar and hide the banner it adds. */
+.translate-menu { display: inline-flex; align-items: center; }
+.translate-menu .goog-te-gadget { font-size: 0; color: transparent; }
+.translate-menu .goog-te-gadget select { font-size: 0.9rem; padding: 0.2rem; }
+body { top: 0 !important; }
+.skiptranslate iframe { display: none !important; }

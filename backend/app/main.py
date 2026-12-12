@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .db import SessionLocal
 from .migrate import upgrade
-from .routers import admin, auth_config, intake, reporting_public, tickets
+from .routers import admin, auth_config, channels, intake, reporting_public, tickets
 from .seed import seed
 from .services.tickets import run_escalations
 
@@ -25,6 +25,11 @@ async def _escalation_loop():
                 log.info("Escalation run: %s", counts)
         except Exception:  # keep the loop alive; errors are logged
             log.exception("Escalation run failed")
+
+
+if settings.serverless:
+    # Serverless platforms may not run lifespan events, so check configuration at import time.
+    settings.check_production_safety()
 
 
 @asynccontextmanager
@@ -46,10 +51,15 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_cr
                    allow_methods=["*"], allow_headers=["*"])
 
 API = "/api"
-for r in (admin.router, auth_config.router, intake.router, tickets.router, reporting_public.router):
+for r in (admin.router, auth_config.router, channels.router, intake.router, tickets.router, reporting_public.router):
     app.include_router(r, prefix=API)
 
 
 @app.get("/api/health", tags=["ops"])
 def health():
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "whatsapp": settings.whatsapp_enabled,
+        "translation": settings.translation_enabled,
+        "storage": settings.storage_backend,
+    }

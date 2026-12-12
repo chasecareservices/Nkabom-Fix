@@ -27,6 +27,7 @@ from ..models import (
 )
 from ..security import encrypt_contact, reporter_reference
 from . import notifications as notify
+from . import translation
 from .triage import Candidate, aware, duplicate_candidates, find_zone, public_location, refresh_priority
 
 # Unambiguous alphabet (no 0/O/1/I/L). 8 chars ≈ 10^12 combinations → not enumerable.
@@ -75,6 +76,9 @@ class NormalizedReport:
     contact_preference: str | None = None
     consent_status: str = "not_recorded"
     submitted_by: User | None = None
+    # Set by adapters that already translated the text; otherwise submit_report translates it.
+    language: str | None = None
+    original_description: str | None = None
 
 
 @dataclass
@@ -111,10 +115,18 @@ def submit_report(db: Session, data: NormalizedReport) -> IntakeResult:
         else:
             bad("That location is outside the pilot zone(s)")
 
+    description, language, original = data.description.strip(), data.language, data.original_description
+    if language is None and original is None:
+        english, language = translation.to_english(description)
+        if language not in (None, "en"):
+            description, original = english, description
+
     ref = reporter_reference(data.reporter_contact)
     report = Report(
         source_channel=data.source_channel,
-        description=data.description.strip(),
+        description=description,
+        language=language,
+        original_description=original,
         latitude=data.latitude,
         longitude=data.longitude,
         location_text=(data.location_text or "").strip() or None,
@@ -127,7 +139,7 @@ def submit_report(db: Session, data: NormalizedReport) -> IntakeResult:
 
     candidates = duplicate_candidates(
         db, category_id=category.id, zone_id=zone.id, lat=data.latitude, lng=data.longitude,
-        description=data.description, location_text=data.location_text,
+        description=description, location_text=data.location_text,
     )
     best = candidates[0] if candidates else None
     if best and best.distance_m is not None and best.distance_m <= settings.auto_attach_radius_m:

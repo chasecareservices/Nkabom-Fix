@@ -1,0 +1,43 @@
+name: Database migrations (Supabase)
+
+# Applies Alembic migrations to the production database. The Vercel app never migrates on its own.
+# Needs the repository secret MIGRATIONS_DATABASE_URL: the Supabase *session* pooler URL (port 5432),
+# not the transaction pooler (6543). Runs on every push to main that changes migrations, or by hand.
+on:
+  push:
+    branches: [main]
+    paths: ["backend/migrations/**", "backend/app/models.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrate-production
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: alembic upgrade head
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATIONS_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "MIGRATIONS_DATABASE_URL secret not set; skipping."
+            exit 0
+          fi
+          alembic upgrade head
+          alembic current

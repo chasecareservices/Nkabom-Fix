@@ -11,6 +11,7 @@ import Queue from './pages/Queue.jsx'
 import ReportForm from './pages/ReportForm.jsx'
 import TicketDetail from './pages/TicketDetail.jsx'
 import Track from './pages/Track.jsx'
+import TranslateMenu from './TranslateMenu.jsx'
 
 function Protected({ roles, children }) {
   const { user, loading, hasRole } = useAuth()
@@ -38,6 +39,7 @@ export default function App() {
           {user && hasRole('coordinator', 'oversight') && <NavLink to="/staff/dashboard">Dashboard</NavLink>}
           {user && hasRole('coordinator') && <NavLink to="/staff/outbox">Messages</NavLink>}
           {user && hasRole('coordinator') && <NavLink to="/staff/admin">Settings</NavLink>}
+          <TranslateMenu />
           {user ? (
             <button className="link" onClick={logout}>Sign out ({user.name})</button>
           ) : (

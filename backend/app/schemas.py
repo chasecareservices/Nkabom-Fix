@@ -34,6 +34,7 @@ class CategoryOut(ORM):
     default_severity: int
     community_resolvable: bool
     sensitive: bool
+    default_organization_id: int | None = None
 
 
 class ZoneOut(ORM):
@@ -97,6 +98,8 @@ class ReportOut(ORM):
     id: int
     source_channel: str
     description: str
+    language: str | None = None
+    original_description: str | None = None
     latitude: float | None
     longitude: float | None
     location_text: str | None
@@ -260,6 +263,7 @@ class NotificationOut(ORM):
     template: str
     body: str
     status: str
+    error: str | None = None
     created_at: datetime
 
 

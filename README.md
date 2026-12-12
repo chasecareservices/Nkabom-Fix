@@ -63,8 +63,8 @@ A test fails if the models and migrations drift apart.
 
 ## Deploy
 
-See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): Docker Compose with PostgreSQL, automatic HTTPS,
-first-admin setup, and backup/restore scripts.
+- **Chosen pilot setup:** [`docs/VERCEL_SUPABASE.md`](docs/VERCEL_SUPABASE.md). Vercel hosts the website and API; Supabase provides Postgres and private file storage. Residents report over WhatsApp through the Cloud API, and Google Translate handles languages.
+- **Alternative:** [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). Docker Compose on any server, with PostgreSQL, automatic HTTPS, first-admin setup and backup/restore scripts.
 
 ### Demo accounts (development only)
 
@@ -123,7 +123,7 @@ Coordinators and admins configure the pilot from **Settings** in the staff conso
 - **Organizations**: departments, utilities, operators, facilities, zone repair teams.
 - **SLA policies**: deadline per category and organization type, reminder timing, oversight escalation.
 - **Messages**: wording of every notification; only known `{placeholders}` are accepted.
-- **Users** and **Audit log** (admin only).
+- **Users** and **Audit log** (admin only). Give each fixer, coordinator and oversight person a **WhatsApp number for job alerts**.
 
 Things are deactivated rather than deleted, so ticket history stays intact. Every change is audit-logged.
 
@@ -131,4 +131,7 @@ Things are deactivated rather than deleted, so ticket history stays intact. Ever
 
 For local development see [`backend/.env.example`](backend/.env.example); for deployment, the root
 [`.env.example`](.env.example). With `APP_ENV=production` the API refuses to start without strong secrets
-and PostgreSQL, and never creates demo accounts.
+and PostgreSQL, and never creates demo accounts. For Vercel, see [`.env.vercel.example`](.env.vercel.example).
+
+WhatsApp (`WHATSAPP_*`) and translation (`GOOGLE_TRANSLATE_API_KEY`) are optional. Without them, messages go to the
+mock outbox and everything stays in English. The Message demo page always uses the mock channel.

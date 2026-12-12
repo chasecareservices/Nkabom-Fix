@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import AuditLog, Category, MessageTemplate, Organization, Role, SLAPolicy, User, Zone
-from ..security import hash_password, require_roles
+from ..security import hash_password, normalize_phone, require_roles
 from ..services.notifications import TEMPLATES, PLACEHOLDERS, validate_template
 from ..services.tickets import audit
 from ..services.triage import aware
@@ -282,18 +282,39 @@ def delete_sla(policy_id: int, db: Session = Depends(get_db), user: User = Depen
 
 
 # ---------------------------------------------------------------- users (admin only)
+def _alert_phone(v: str | None) -> str | None:
+    v = (v or "").strip()
+    if not v:
+        return None
+    if not all(ch.isdigit() or ch in "+ -()" for ch in v) or not 9 <= sum(ch.isdigit() for ch in v) <= 15:
+        raise ValueError("WhatsApp number must be a phone number, e.g. +233 24 400 0000")
+    return normalize_phone(v)
+
+
 class UserCreate(BaseModel):
     name: str = Field(min_length=2, max_length=200)
     phone_or_email: str = Field(min_length=3, max_length=200)
+    alert_phone: str | None = Field(default=None, max_length=30)
     role: Role
     organization_id: int | None = None
     password: str = Field(min_length=8, max_length=200)
 
+    @field_validator("alert_phone")
+    @classmethod
+    def _phone(cls, v):
+        return _alert_phone(v)
+
 
 class UserUpdate(BaseModel):
     name: str = Field(min_length=2, max_length=200)
+    alert_phone: str | None = Field(default=None, max_length=30)
     role: Role
     organization_id: int | None = None
+
+    @field_validator("alert_phone")
+    @classmethod
+    def _phone(cls, v):
+        return _alert_phone(v)
     status: str = Field(pattern="^(active|disabled)$")
     new_password: str | None = Field(default=None, min_length=8, max_length=200)
 
@@ -302,6 +323,7 @@ class UserAdminOut(ORM):
     id: int
     name: str
     phone_or_email: str
+    alert_phone: str | None
     role: str
     organization_id: int | None
     status: str
@@ -327,7 +349,8 @@ def list_users(db: Session = Depends(get_db), _: User = Depends(ADMIN)):
 @router.post("/users", response_model=UserAdminOut)
 def create_user(body: UserCreate, db: Session = Depends(get_db), user: User = Depends(ADMIN)):
     _check_user_org(db, body.role, body.organization_id)
-    u = User(name=body.name, phone_or_email=body.phone_or_email.strip().lower(), role=body.role.value,
+    u = User(name=body.name, phone_or_email=body.phone_or_email.strip().lower(), alert_phone=body.alert_phone,
+             role=body.role.value,
              organization_id=body.organization_id, password_hash=hash_password(body.password))
     _add(db, u, "user")
     audit(db, user, "user_created", "user", u.id, f"{u.phone_or_email} as {u.role}")
@@ -342,7 +365,7 @@ def update_user(user_id: int, body: UserUpdate, db: Session = Depends(get_db), u
     if u.id == user.id and (body.role != Role.admin or body.status != "active"):
         raise HTTPException(400, "You cannot remove your own admin access")
     detail = _changes(u, {"name": body.name, "role": body.role.value, "organization_id": body.organization_id,
-                          "status": body.status})
+                          "status": body.status, "alert_phone": body.alert_phone})
     if body.new_password:
         u.password_hash = hash_password(body.new_password)
         detail += "; password reset"

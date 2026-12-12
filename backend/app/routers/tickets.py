@@ -1,5 +1,7 @@
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -38,7 +40,8 @@ from ..schemas import (
 from ..security import STAFF, decrypt_contact, encrypt_contact, reporter_reference, require_roles
 from ..services import tickets as svc
 from ..services.triage import aware, duplicate_candidates, refresh_priority
-from ..storage import path_for, save_upload
+from .. import storage
+from ..storage import save_upload
 from .serializers import event_out, sla_state, ticket_detail, ticket_summary
 
 router = APIRouter(tags=["tickets"])
@@ -209,7 +212,9 @@ def download_attachment(ticket_id: int, attachment_id: int, db: Session = Depend
     a = db.get(Attachment, attachment_id)
     if not a or a.ticket_id != t.id:
         raise HTTPException(404, "Attachment not found")
-    return FileResponse(path_for(a.storage_key), media_type=a.content_type, filename=a.original_name)
+    disposition = "attachment; filename*=UTF-8''" + quote(a.original_name or "file")
+    return Response(storage.read_file(a.storage_key), media_type=a.content_type,
+                    headers={"Content-Disposition": disposition, "Cache-Control": "private, no-store"})
 
 
 @router.post("/tickets/{ticket_id}/verify-closure", response_model=TicketDetail)
