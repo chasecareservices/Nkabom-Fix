@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
+import {
+  CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Globe2, Inbox, ShieldCheck, Smile, Users,
+} from 'lucide-react'
 import { api } from '../api.js'
+import { CategoryIcon, Empty, Loading, PageHead, StatusPill } from '../components/ui.jsx'
 
 function WeeklySummary() {
   const [weeksAgo, setWeeksAgo] = useState(0)
@@ -7,39 +11,56 @@ function WeeklySummary() {
   useEffect(() => { api(`/public/summary?weeks_ago=${weeksAgo}`).then(setS).catch(() => setS(null)) }, [weeksAgo])
   if (!s) return null
   const stats = [
-    ['Reports received', s.reports_received],
-    ['New issues', s.new_issues],
-    ['Fixed and verified', s.issues_fixed],
-    ['Still open', s.open_issues],
-    ['Median days to fix', s.median_days_to_fix ?? '—'],
-    ['Resident rating', s.average_rating != null ? `${s.average_rating} / 5 (${s.ratings_count})` : '—'],
+    [Inbox, 'Reports received', s.reports_received],
+    [CalendarRange, 'New issues', s.new_issues],
+    [CheckCircle2, 'Fixed and verified', s.issues_fixed, 'good'],
+    [Clock3, 'Still open', s.open_issues],
+    [Clock3, 'Median days to fix', s.median_days_to_fix ?? '—'],
+    [Smile, 'Resident rating', s.average_rating != null ? `${s.average_rating}/5` : '—'],
   ]
   return (
     <div className="card">
-      <div className="row space">
-        <h2>Week of {s.period_start} – {s.period_end}</h2>
-        <div className="row">
-          <button className="secondary small" onClick={() => setWeeksAgo(weeksAgo + 1)} disabled={weeksAgo >= 52}>← Earlier</button>
-          <button className="secondary small" onClick={() => setWeeksAgo(weeksAgo - 1)} disabled={weeksAgo === 0}>Later →</button>
+      <div className="card-head">
+        <h2><CalendarRange size={20} color="var(--green-600)" /> {s.period_start} – {s.period_end}</h2>
+        <div className="segmented" aria-label="Choose week">
+          <button onClick={() => setWeeksAgo(weeksAgo + 1)} disabled={weeksAgo >= 52} aria-label="Earlier week"><ChevronLeft size={16} /> Earlier</button>
+          <button onClick={() => setWeeksAgo(weeksAgo - 1)} disabled={weeksAgo === 0} aria-label="Later week">Later <ChevronRight size={16} /></button>
         </div>
       </div>
       <div className="kpis">
-        {stats.map(([label, value]) => (
-          <div className="kpi" key={label}><div className="kpi-value">{value}</div><div className="kpi-label">{label}</div></div>
+        {stats.map(([Icon, label, value, tone]) => (
+          <div className={`kpi ${tone || ''}`} key={label}>
+            <Icon size={18} className="kpi-icon" aria-hidden="true" />
+            <div className="kpi-value">{value}</div><div className="kpi-label">{label}</div>
+          </div>
         ))}
       </div>
+      {s.ratings_count > 0 && <p className="small muted">Rating based on {s.ratings_count} resident response(s).</p>}
       {s.by_category.length > 0 && (
-        <table>
-          <thead><tr><th>Issue type</th><th>Reported</th><th>Fixed</th></tr></thead>
-          <tbody>{s.by_category.map((c) => <tr key={c.category}><td>{c.category}</td><td>{c.reported}</td><td>{c.fixed}</td></tr>)}</tbody>
-        </table>
+        <>
+          <h3 style={{ marginTop: '1rem' }}>By type of problem</h3>
+          <ul className="bars">
+            {s.by_category.map((c) => {
+              const max = Math.max(1, ...s.by_category.map((x) => x.reported))
+              return (
+                <li key={c.category}>
+                  <span className="bar-label">{c.category}</span>
+                  <span className="bar" title={`${c.fixed} of ${c.reported} fixed`}><span style={{ width: `${(c.reported / max) * 100}%` }} /></span>
+                  <span className="bar-value">{c.reported}</span>
+                </li>
+              )
+            })}
+          </ul>
+        </>
       )}
     </div>
   )
 }
 
+const FILTERS = [['', 'All'], ['open', 'Open'], ['closed', 'Fixed']]
+
 export default function PublicIssues() {
-  const [rows, setRows] = useState([])
+  const [rows, setRows] = useState(null)
   const [filter, setFilter] = useState('')
   const [error, setError] = useState('')
 
@@ -49,30 +70,41 @@ export default function PublicIssues() {
 
   return (
     <section>
-      <h1>Neighborhood status</h1>
-      <p className="muted">Anonymized: no names, phone numbers, or exact household locations. Locations are rounded to about 100 m.</p>
+      <PageHead eyebrow={<><Globe2 size={14} /> Open data</>} title="Neighbourhood status"
+        subtitle="What has been reported, and what has been fixed. Updated live." />
+      <p className="notice gold"><ShieldCheck size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+        Anonymous: no names, phone numbers or exact household locations. Locations are rounded to about 100 m.</p>
+      <div style={{ height: '1rem' }} />
       <WeeklySummary />
-      <h2>All issues</h2>
-      <div className="row">
-        {[['', 'All'], ['open', 'Open'], ['closed', 'Fixed']].map(([v, l]) => (
-          <button key={v} className={filter === v ? 'primary' : 'secondary'} onClick={() => setFilter(v)}>{l}</button>
-        ))}
+
+      <div className="card-head" style={{ marginTop: '2rem' }}>
+        <h2>All issues</h2>
+        <div className="segmented" role="tablist" aria-label="Filter issues">
+          {FILTERS.map(([v, l]) => (
+            <button key={v} role="tab" aria-selected={filter === v} className={filter === v ? 'on' : ''} onClick={() => setFilter(v)}>{l}</button>
+          ))}
+        </div>
       </div>
       {error && <p className="error">{error}</p>}
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Issue</th><th>Approx. location</th><th>Status</th><th>Reported</th><th>Reports</th></tr></thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}>
-                <td>{r.category}</td><td>{r.approximate_location || r.zone}</td><td>{r.status}</td>
-                <td>{r.reported_on}</td><td>{r.confirmations}</td>
-              </tr>
-            ))}
-            {!rows.length && <tr><td colSpan={5} className="muted">No issues to show.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      {rows === null ? <Loading /> : (
+        <div className="table-wrap responsive">
+          <table>
+            <thead><tr><th>Issue</th><th>Approx. location</th><th>Status</th><th>Reported</th><th>Reports</th></tr></thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i}>
+                  <td data-label=""><span className="cat-cell"><CategoryIcon code={r.category_code} chip small />{r.category}</span></td>
+                  <td data-label="Location">{r.approximate_location || r.zone}</td>
+                  <td data-label="Status"><StatusPill status={r.status_code} label={r.status} /></td>
+                  <td data-label="Reported" className="nowrap">{r.reported_on}</td>
+                  <td data-label="Reports"><span title="People who reported it"><Users size={14} style={{ verticalAlign: '-2px', color: 'var(--muted)' }} /> {r.confirmations}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!rows.length && <Empty title="No issues to show">Nothing matches this filter yet.</Empty>}
+        </div>
+      )}
     </section>
   )
 }

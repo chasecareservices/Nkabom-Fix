@@ -271,9 +271,11 @@ class NotificationOut(ORM):
 class PublicIssue(BaseModel):
     # No tracking ID: it is the reporter's private key for checking status, reopening and rating.
     category: str
+    category_code: str
     approximate_location: str | None
     zone: str
     status: str
+    status_code: str
     reported_on: str
     confirmations: int
 
@@ -281,6 +283,7 @@ class PublicIssue(BaseModel):
 class PublicTrack(BaseModel):
     tracking_id: str
     category: str
+    category_code: str
     status: str
     status_label: str
     reported_on: str

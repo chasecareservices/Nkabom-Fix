@@ -92,9 +92,9 @@ def public_issues(status: str | None = None, category: str | None = None, limit:
         q = q.where(Category.code == category)
     rows = db.scalars(q.order_by(Ticket.created_at.desc()).limit(min(limit, 500))).all()
     # Strict field allow-list: nothing here can carry personal data.
-    return [PublicIssue(category=t.category.name,
+    return [PublicIssue(category=t.category.name, category_code=t.category.code,
                         approximate_location=t.approximate_public_location, zone=t.zone.name,
-                        status=STATUS_LABELS.get(t.status, t.status),
+                        status=STATUS_LABELS.get(t.status, t.status), status_code=t.status,
                         reported_on=aware(t.created_at).date().isoformat(),
                         confirmations=unique_confirmations(t)) for t in rows]
 
@@ -115,7 +115,7 @@ def track(tracking_id: str, db: Session = Depends(get_db)):
     hist = [{"date": aware(e.created_at).isoformat(), "status": STATUS_LABELS.get(e.to_status or "", "")}
             for e in t.events if e.event_type in PUBLIC_EVENTS and e.to_status]
     rated = db.scalar(select(Feedback.id).where(Feedback.ticket_id == t.id, Feedback.respondent_key == "web")) is not None
-    return PublicTrack(tracking_id=t.public_tracking_id, category=t.category.name, status=t.status,
+    return PublicTrack(tracking_id=t.public_tracking_id, category=t.category.name, category_code=t.category.code, status=t.status,
                        status_label=STATUS_LABELS.get(t.status, t.status),
                        reported_on=aware(t.created_at).date().isoformat(),
                        last_update=aware(t.updated_at).isoformat(), history=hist,

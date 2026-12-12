@@ -39,7 +39,7 @@ export const ROLE_HOME = {
   oversight: '/staff/dashboard',
 }
 
-export const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString() : '—')
+export const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—')
 
 export function dueText(iso) {
   if (!iso) return ''
