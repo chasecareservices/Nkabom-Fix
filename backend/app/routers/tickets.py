@@ -7,6 +7,7 @@ from ..db import get_db
 from ..models import (
     ACTIVE_STATUSES,
     Attachment,
+    Feedback,
     MicroFixProject,
     Organization,
     Report,
@@ -95,7 +96,8 @@ def list_tickets(status: str | None = None, zone_id: int | None = None, category
 @router.get("/tickets/{ticket_id}", response_model=TicketDetail)
 def get_ticket(ticket_id: int, db: Session = Depends(get_db), user: User = Depends(ANY_STAFF)):
     t = _load(db, ticket_id, user)
-    return ticket_detail(t, user, _microfix(db, t.id))
+    fb = db.scalars(select(Feedback).where(Feedback.ticket_id == t.id).order_by(Feedback.id)).all()
+    return ticket_detail(t, user, _microfix(db, t.id), fb)
 
 
 @router.get("/tickets/{ticket_id}/history", response_model=list[EventOut])

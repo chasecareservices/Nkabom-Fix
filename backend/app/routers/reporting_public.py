@@ -1,6 +1,7 @@
 import csv
 import io
-from datetime import datetime
+from datetime import datetime, timedelta
+from statistics import median
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -9,12 +10,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import ACTIVE_STATUSES, Category, Notification, Role, Ticket, TicketStatus as S, User
+from ..models import ACTIVE_STATUSES, Category, Feedback, Notification, Report, Role, Ticket, TicketStatus as S, User, utcnow
 from ..ratelimit import public_rate_limit
-from ..schemas import NotificationOut, PublicIssue, PublicTrack
+from ..schemas import FeedbackIn, NotificationOut, PublicIssue, PublicTrack
 from ..security import STAFF, require_roles
 from ..services import metrics as metrics_svc
-from ..services.tickets import resident_reopen, run_escalations
+from ..services.tickets import record_feedback, resident_reopen, run_escalations
 from ..services.triage import aware, unique_confirmations
 from .serializers import sla_state
 
@@ -91,7 +92,7 @@ def public_issues(status: str | None = None, category: str | None = None, limit:
         q = q.where(Category.code == category)
     rows = db.scalars(q.order_by(Ticket.created_at.desc()).limit(min(limit, 500))).all()
     # Strict field allow-list: nothing here can carry personal data.
-    return [PublicIssue(tracking_id=t.public_tracking_id, category=t.category.name,
+    return [PublicIssue(category=t.category.name,
                         approximate_location=t.approximate_public_location, zone=t.zone.name,
                         status=STATUS_LABELS.get(t.status, t.status),
                         reported_on=aware(t.created_at).date().isoformat(),
@@ -113,10 +114,12 @@ def track(tracking_id: str, db: Session = Depends(get_db)):
     t = _by_tracking(db, tracking_id)
     hist = [{"date": aware(e.created_at).isoformat(), "status": STATUS_LABELS.get(e.to_status or "", "")}
             for e in t.events if e.event_type in PUBLIC_EVENTS and e.to_status]
+    rated = db.scalar(select(Feedback.id).where(Feedback.ticket_id == t.id, Feedback.respondent_key == "web")) is not None
     return PublicTrack(tracking_id=t.public_tracking_id, category=t.category.name, status=t.status,
                        status_label=STATUS_LABELS.get(t.status, t.status),
                        reported_on=aware(t.created_at).date().isoformat(),
-                       last_update=aware(t.updated_at).isoformat(), history=hist)
+                       last_update=aware(t.updated_at).isoformat(), history=hist,
+                       can_rate=t.status == S.closed, rated=rated)
 
 
 class ReopenIn(BaseModel):
@@ -128,3 +131,52 @@ class ReopenIn(BaseModel):
 def reopen(tracking_id: str, body: ReopenIn, db: Session = Depends(get_db)):
     resident_reopen(db, _by_tracking(db, tracking_id), body.reason)
     return track(tracking_id, db)
+
+
+@router.post("/public/track/{tracking_id}/feedback", response_model=PublicTrack, tags=["public"],
+             dependencies=[Depends(public_rate_limit)])
+def feedback(tracking_id: str, body: FeedbackIn, db: Session = Depends(get_db)):
+    """Satisfaction rating from the tracking page. The tracking ID is only known to the reporter."""
+    record_feedback(db, _by_tracking(db, tracking_id), rating=body.rating, comment=body.comment, channel="web",
+                    respondent_key="web")
+    return track(tracking_id, db)
+
+
+@router.get("/public/summary", tags=["public"], dependencies=[Depends(public_rate_limit)])
+def weekly_summary(weeks_ago: int = 0, db: Session = Depends(get_db)):
+    """Anonymized 7-day summary for publishing (pilot plan, weeks 2-4). Sensitive categories are excluded."""
+    weeks_ago = max(0, min(weeks_ago, 52))
+    end = utcnow() - timedelta(days=7 * weeks_ago)
+    start = end - timedelta(days=7)
+    public = (select(Ticket).join(Category)
+              .where(Category.sensitive.is_(False), Ticket.privacy_level == "standard", Ticket.merged_into_id.is_(None)))
+    tickets = db.scalars(public).all()
+
+    def within(dt):
+        return dt is not None and start <= aware(dt) < end
+
+    ids = {t.id for t in tickets}
+    reports = [r for r in db.scalars(select(Report).where(Report.ticket_id.in_(ids))).all() if within(r.created_at)] if ids else []
+    new = [t for t in tickets if within(t.created_at)]
+    fixed = [t for t in tickets if t.status == S.closed and within(t.closed_at)]
+    open_now = [t for t in tickets if t.status in ACTIVE_STATUSES and aware(t.created_at) < end]
+    days = [(aware(t.closed_at) - aware(t.created_at)).total_seconds() / 86400 for t in fixed]
+    ratings = [f.rating for f in db.scalars(select(Feedback).where(Feedback.ticket_id.in_({t.id for t in fixed}))).all()] if fixed else []
+
+    cats: dict[str, dict] = {}
+    for t in new:
+        cats.setdefault(t.category.name, {"category": t.category.name, "reported": 0, "fixed": 0})["reported"] += 1
+    for t in fixed:
+        cats.setdefault(t.category.name, {"category": t.category.name, "reported": 0, "fixed": 0})["fixed"] += 1
+    return {
+        "period_start": start.date().isoformat(),
+        "period_end": (end - timedelta(seconds=1)).date().isoformat(),
+        "reports_received": len(reports),
+        "new_issues": len(new),
+        "issues_fixed": len(fixed),
+        "open_issues": len(open_now),
+        "median_days_to_fix": round(median(days), 1) if days else None,
+        "average_rating": round(sum(ratings) / len(ratings), 1) if ratings else None,
+        "ratings_count": len(ratings),
+        "by_category": sorted(cats.values(), key=lambda c: -(c["reported"] + c["fixed"])),
+    }

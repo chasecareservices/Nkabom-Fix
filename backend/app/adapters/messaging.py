@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Category, ConversationSession, Ticket
 from ..security import reporter_reference
-from ..services.tickets import NormalizedReport, resident_reopen, submit_report
+from ..services.tickets import NormalizedReport, record_feedback, resident_reopen, submit_report
 
 _COORDS = re.compile(r"^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$")
 
@@ -48,6 +48,22 @@ def handle_message(db: Session, channel: str, sender: str, text: str) -> str:
         tid = upper.replace("STATUS", "", 1).strip()
         t = db.scalar(select(Ticket).where(Ticket.public_tracking_id == tid))
         return f"{tid}: {STATUS_WORDS.get(t.status, t.status)}." if t else "No report found with that tracking ID."
+    if upper.startswith("RATE"):
+        parts = text.split(maxsplit=3)  # RATE <ID> <1-5> [comment]
+        if len(parts) < 3 or not parts[2].isdigit():
+            return "To rate a fixed problem, reply RATE <tracking ID> <1-5>, for example RATE NKF-ABCD2345 5."
+        tid = parts[1].upper()
+        t = db.scalar(select(Ticket).where(Ticket.public_tracking_id == tid))
+        if not t or not any(r.reporter_reference == ref for r in t.reports):
+            return "We could not find a report from this number with that tracking ID."
+        if t.status != "closed":
+            return f"{tid} is not closed yet. You can rate it once it is verified as fixed."
+        rating = int(parts[2])
+        if not 1 <= rating <= 5:
+            return "Please rate from 1 (very unhappy) to 5 (very happy)."
+        record_feedback(db, t, rating=rating, comment=parts[3] if len(parts) > 3 else None, channel=channel,
+                        respondent_key=ref)
+        return f"Thank you for rating {tid}. Your feedback helps improve the service."
     if upper.startswith("REOPEN"):
         tid = upper.replace("REOPEN", "", 1).strip()
         t = db.scalar(select(Ticket).where(Ticket.public_tracking_id == tid))

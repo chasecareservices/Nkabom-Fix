@@ -50,7 +50,7 @@ Choices made for the pilot (revisit as noted):
 6. Map view of tickets (lightweight, low-bandwidth tiles).
 7. ~~Deployment setup (HTTPS, backups and a tested restore).~~ Done in sprint 3 (`docs/DEPLOYMENT.md`);
    still needs a chosen host and a real domain.
-8. Resident satisfaction prompt after closure.
+8. ~~Resident satisfaction prompt after closure~~ and ~~weekly anonymized public summary~~. Done in sprint 4.
 
 ## Decisions still open (from the brief)
 

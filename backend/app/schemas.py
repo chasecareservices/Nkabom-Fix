@@ -166,6 +166,7 @@ class TicketDetail(TicketSummary):
     attachments: list[AttachmentOut]
     allowed_transitions: list[str]
     microfix: "MicroFixOut | None" = None
+    feedback: list["FeedbackOut"] = []
 
 
 class TransitionIn(BaseModel):
@@ -264,7 +265,7 @@ class NotificationOut(ORM):
 
 # ---------- public (anonymized) ----------
 class PublicIssue(BaseModel):
-    tracking_id: str
+    # No tracking ID: it is the reporter's private key for checking status, reopening and rating.
     category: str
     approximate_location: str | None
     zone: str
@@ -281,6 +282,21 @@ class PublicTrack(BaseModel):
     reported_on: str
     last_update: str
     history: list[dict]
+    can_rate: bool = False
+    rated: bool = False
+
+
+class FeedbackIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    comment: str | None = Field(default=None, max_length=1000)
+
+
+class FeedbackOut(ORM):
+    id: int
+    rating: int
+    comment: str | None
+    channel: str
+    created_at: datetime
 
 
 TicketDetail.model_rebuild()

@@ -102,7 +102,11 @@ Test coordinates inside the placeholder zone: `5.5600, -0.2000`.
   funds marked released only after verification.
 - **Notifications**: templated messages into an outbox with a mock provider (staff page: *Messages*).
 - **Dashboard**: pilot scorecard metrics, filters, anonymized CSV export.
-- **Public view**: anonymized issues (category, rounded location, status, date); sensitive categories excluded.
+- **Public view**: anonymized issues (category, rounded location, status, date) and a weekly summary
+  (reported, fixed, still open, median days to fix, resident rating); sensitive categories excluded.
+  Tracking IDs are never listed publicly: they are the reporter's private key for status, reopening and rating.
+- **Resident satisfaction**: after verified closure, residents rate the fix 1–5 on the tracking page or by
+  replying `RATE <ID> <1-5>`; the dashboard shows average rating, % satisfied and response rate.
 - **Privacy & security**: reporter contacts encrypted at rest and only revealed through an audit-logged
   coordinator endpoint; role-based access enforced on the server; upload type/size/signature checks;
   rate limits on public endpoints.

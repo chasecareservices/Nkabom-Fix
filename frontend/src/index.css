@@ -135,3 +135,6 @@ details summary { cursor: pointer; }
 textarea.mono { font-family: ui-monospace, monospace; font-size: 0.85rem; }
 tr.inactive td { color: var(--muted); text-decoration: line-through; }
 tr.inactive td:last-child { text-decoration: none; }
+
+.rating { display: flex; gap: 0.4rem; }
+.rating button { flex: 1; font-size: 1.1rem; font-weight: 600; }
