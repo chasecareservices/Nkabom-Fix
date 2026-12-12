@@ -1,0 +1,442 @@
+"""Ticket workflow: intake, status machine, assignment, SLA, verification, merge, escalation."""
+import secrets
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..config import settings
+from ..models import (
+    ACTIVE_STATUSES,
+    AuditLog,
+    Category,
+    Organization,
+    Report,
+    Role,
+    SLAPolicy,
+    Ticket,
+    TicketEvent,
+    TicketStatus as S,
+    Track,
+    User,
+    Zone,
+    utcnow,
+)
+from ..security import encrypt_contact, reporter_reference
+from . import notifications as notify
+from .triage import Candidate, aware, duplicate_candidates, find_zone, public_location, refresh_priority
+
+# Unambiguous alphabet (no 0/O/1/I/L). 8 chars ≈ 10^12 combinations → not enumerable.
+_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+
+
+def generate_tracking_id(db: Session) -> str:
+    while True:
+        tid = "NKF-" + "".join(secrets.choice(_ALPHABET) for _ in range(8))
+        if not db.scalar(select(Ticket.id).where(Ticket.public_tracking_id == tid)):
+            return tid
+
+
+def bad(msg: str, code: int = 400):
+    raise HTTPException(code, msg)
+
+
+def add_event(db: Session, ticket: Ticket, event_type: str, actor: User | None = None, *,
+              from_status: str | None = None, to_status: str | None = None, note: str | None = None,
+              internal: bool = True) -> TicketEvent:
+    ev = TicketEvent(ticket_id=ticket.id, actor_id=actor.id if actor else None, event_type=event_type,
+                     from_status=from_status, to_status=to_status, note=note, internal=internal)
+    db.add(ev)
+    return ev
+
+
+def audit(db: Session, actor: User | None, action: str, target_type: str, target_id: int | None,
+          detail: str | None = None) -> None:
+    db.add(AuditLog(actor_id=actor.id if actor else None, action=action, target_type=target_type,
+                    target_id=target_id, detail=detail))
+
+
+# ---------------------------------------------------------------- intake
+@dataclass
+class NormalizedReport:
+    """Channel-independent report. Every adapter produces exactly this."""
+
+    category_code: str
+    description: str
+    source_channel: str
+    latitude: float | None = None
+    longitude: float | None = None
+    location_text: str | None = None
+    zone_code: str | None = None
+    reporter_contact: str | None = None
+    contact_preference: str | None = None
+    consent_status: str = "not_recorded"
+    submitted_by: User | None = None
+
+
+@dataclass
+class IntakeResult:
+    ticket: Ticket
+    report: Report
+    attached: bool
+    candidates: list[Candidate] = field(default_factory=list)
+
+
+def submit_report(db: Session, data: NormalizedReport) -> IntakeResult:
+    category = db.scalar(select(Category).where(Category.code == data.category_code, Category.active.is_(True)))
+    if not category:
+        bad(f"Unknown issue category '{data.category_code}'")
+    if not data.description or not data.description.strip():
+        bad("Please describe the problem")
+    if data.latitude is None and not (data.location_text and data.location_text.strip()):
+        bad("Please give a location: share coordinates or describe a nearby landmark")
+    if (data.latitude is None) != (data.longitude is None):
+        bad("Latitude and longitude must be given together")
+
+    zone = None
+    if data.zone_code:
+        zone = db.scalar(select(Zone).where(Zone.code == data.zone_code, Zone.active.is_(True)))
+        if not zone:
+            bad(f"Unknown zone '{data.zone_code}'")
+    if zone is None:
+        zone = find_zone(db, data.latitude, data.longitude)
+    if zone is None:
+        # Single-zone pilot: fall back to the only active zone; otherwise ask the reporter.
+        active = db.scalars(select(Zone).where(Zone.active.is_(True))).all()
+        if len(active) == 1 and data.latitude is None:
+            zone = active[0]
+        else:
+            bad("That location is outside the pilot zone(s)")
+
+    ref = reporter_reference(data.reporter_contact)
+    report = Report(
+        source_channel=data.source_channel,
+        description=data.description.strip(),
+        latitude=data.latitude,
+        longitude=data.longitude,
+        location_text=(data.location_text or "").strip() or None,
+        reporter_reference=ref,
+        reporter_contact_encrypted=encrypt_contact(data.reporter_contact),
+        contact_preference=data.contact_preference,
+        consent_status=data.consent_status,
+        submitted_by_user_id=data.submitted_by.id if data.submitted_by else None,
+    )
+
+    candidates = duplicate_candidates(
+        db, category_id=category.id, zone_id=zone.id, lat=data.latitude, lng=data.longitude,
+        description=data.description, location_text=data.location_text,
+    )
+    best = candidates[0] if candidates else None
+    if best and best.distance_m is not None and best.distance_m <= settings.auto_attach_radius_m:
+        # Auto-attach as a confirmation; coordinator can detach/override later.
+        ticket = best.ticket
+        report.ticket_id = ticket.id
+        report.attached_as_confirmation = True
+        db.add(report)
+        db.flush()
+        db.refresh(ticket)
+        refresh_priority(ticket)
+        add_event(db, ticket, "confirmation_attached", data.submitted_by,
+                  note=f"Report #{report.id} auto-attached ({best.reason}) via {data.source_channel}")
+        notify.notify_residents(db, ticket, "report_attached", only_report_id=report.id)
+        db.commit()
+        return IntakeResult(ticket, report, True, candidates)
+
+    ticket = Ticket(
+        public_tracking_id=generate_tracking_id(db),
+        category_id=category.id,
+        description=report.description,
+        latitude=data.latitude,
+        longitude=data.longitude,
+        location_text=report.location_text,
+        approximate_public_location=public_location(data.latitude, data.longitude, report.location_text),
+        zone_id=zone.id,
+        source_channel=data.source_channel,
+        privacy_level="sensitive" if category.sensitive else "standard",
+        status=S.needs_review if candidates else S.new,
+        possible_duplicate=bool(candidates),
+        severity=category.default_severity,
+    )
+    db.add(ticket)
+    db.flush()
+    report.ticket_id = ticket.id
+    db.add(report)
+    db.flush()
+    db.refresh(ticket)
+    refresh_priority(ticket)
+    note = f"Created from {data.source_channel}"
+    if data.submitted_by:
+        note += f" by steward {data.submitted_by.name} on behalf of a resident"
+    if candidates:
+        note += f"; {len(candidates)} possible duplicate(s) flagged for review"
+    add_event(db, ticket, "created", data.submitted_by, to_status=ticket.status, note=note)
+    notify.notify_residents(db, ticket, "report_received", only_report_id=report.id)
+    db.commit()
+    return IntakeResult(ticket, report, False, candidates)
+
+
+# ---------------------------------------------------------------- status machine
+C, R, V, ADM = Role.coordinator.value, Role.responder.value, Role.verifier.value, Role.admin.value
+
+# (from, to) -> roles allowed. Assignment and verification have dedicated functions.
+TRANSITIONS: dict[tuple[str, str], set[str]] = {
+    (S.new, S.needs_review): {C},
+    (S.new, S.rejected): {C},
+    (S.needs_review, S.rejected): {C},
+    (S.reopened, S.rejected): {C},
+    (S.assigned, S.accepted): {R, C},
+    (S.assigned, S.needs_review): {R, C},  # responder declines with a reason → back to coordinator
+    (S.accepted, S.in_progress): {R, C},
+    (S.accepted, S.waiting_info): {R, C},
+    (S.in_progress, S.waiting_info): {R, C},
+    (S.waiting_info, S.in_progress): {R, C},
+    (S.waiting_info, S.needs_review): {C},
+    (S.in_progress, S.resolved_pending_verification): {R, C},
+    (S.closed, S.reopened): {C, V},
+}
+
+NOTE_REQUIRED = {S.rejected, S.needs_review, S.waiting_info, S.resolved_pending_verification, S.reopened}
+
+RESIDENT_TEMPLATES = {
+    S.in_progress: "ticket_in_progress",
+    S.waiting_info: "ticket_waiting_info",
+    S.resolved_pending_verification: "ticket_resolved",
+    S.reopened: "ticket_reopened",
+    S.rejected: "ticket_rejected",
+}
+
+
+def can_act_on(user: User, ticket: Ticket) -> bool:
+    if user.role in (ADM, C, V):
+        return True
+    if user.role == R:
+        return ticket.assigned_organization_id is not None and ticket.assigned_organization_id == user.organization_id
+    return False
+
+
+def allowed_transitions(user: User, ticket: Ticket) -> list[str]:
+    if not can_act_on(user, ticket):
+        return []
+    out = [to for (frm, to), roles in TRANSITIONS.items()
+           if frm == ticket.status and (user.role in roles or user.role == ADM)]
+    return out
+
+
+def transition(db: Session, ticket: Ticket, to_status: str, actor: User, note: str | None) -> Ticket:
+    try:
+        to = S(to_status)
+    except ValueError:
+        bad(f"Unknown status '{to_status}'")
+    frm = ticket.status
+    roles = TRANSITIONS.get((frm, to))
+    if roles is None:
+        bad(f"Cannot move a ticket from '{frm}' to '{to}'", 409)
+    if actor.role != ADM and actor.role not in roles:
+        bad("Your role cannot make this change", 403)
+    if not can_act_on(actor, ticket):
+        bad("This ticket is not assigned to your organization", 403)
+    if to in NOTE_REQUIRED and not (note and note.strip()):
+        bad("A note explaining this change is required")
+    if to == S.resolved_pending_verification:
+        if not any(a.kind == "evidence" for a in ticket.attachments):
+            bad("Upload at least one evidence photo or document before marking resolved")
+        ticket.resolved_by_user_id = actor.id
+
+    event_type = "status_changed"
+    if frm == S.assigned and to == S.needs_review:
+        event_type = "responder_declined"
+        ticket.assigned_organization_id = None
+        ticket.assigned_user_id = None
+        ticket.sla_due_at = None
+    if to == S.accepted and ticket.first_response_at is None:
+        ticket.first_response_at = utcnow()
+    if to == S.reopened:
+        ticket.reopen_count += 1
+        ticket.closed_at = None
+    if to == S.rejected:
+        ticket.closed_at = utcnow()
+
+    ticket.status = to
+    add_event(db, ticket, event_type, actor, from_status=frm, to_status=to, note=note)
+    template = RESIDENT_TEMPLATES.get(to)
+    if template:
+        notify.notify_residents(db, ticket, template, note=note or "")
+    db.commit()
+    db.refresh(ticket)
+    return ticket
+
+
+# ---------------------------------------------------------------- assignment & SLA
+ASSIGNABLE_FROM = {S.new, S.needs_review, S.reopened, S.waiting_info, S.assigned}
+
+
+def sla_policy_for(db: Session, category_id: int, org_type: str) -> SLAPolicy | None:
+    exact = db.scalar(select(SLAPolicy).where(SLAPolicy.category_id == category_id,
+                                              SLAPolicy.organization_type == org_type))
+    return exact or db.scalar(select(SLAPolicy).where(SLAPolicy.category_id == category_id,
+                                                      SLAPolicy.organization_type.is_(None)))
+
+
+def assign(db: Session, ticket: Ticket, *, organization_id: int, user_id: int | None, track: str,
+           actor: User, note: str | None, sla_hours: int | None = None) -> Ticket:
+    if ticket.status not in ASSIGNABLE_FROM:
+        bad(f"A ticket in '{ticket.status}' cannot be assigned", 409)
+    org = db.get(Organization, organization_id)
+    if not org or not org.active:
+        bad("Unknown or inactive organization")
+    try:
+        track = Track(track).value
+    except ValueError:
+        bad("Resolution track must be 'A' (institutional) or 'B' (community micro-fix)")
+    if track == Track.community and not ticket.category.community_resolvable:
+        bad("This category is not eligible for the community micro-fix track")
+    if user_id is not None:
+        u = db.get(User, user_id)
+        if not u or u.organization_id != org.id:
+            bad("That person is not a member of the selected organization")
+
+    if sla_hours is None:
+        policy = sla_policy_for(db, ticket.category_id, org.type)
+        if not policy:
+            bad("No SLA policy is configured for this category; set one or give sla_hours")
+        sla_hours = policy.duration_hours
+
+    frm = ticket.status
+    now = utcnow()
+    ticket.assigned_organization_id = org.id
+    ticket.assigned_user_id = user_id
+    ticket.resolution_track = track
+    ticket.sla_due_at = now + timedelta(hours=sla_hours)
+    ticket.escalation_level = 0
+    ticket.reminder_sent = False
+    ticket.possible_duplicate = False
+    ticket.status = S.assigned
+    db.flush()
+    db.refresh(ticket)
+    add_event(db, ticket, "assigned", actor, from_status=frm, to_status=S.assigned,
+              note=f"Assigned to {org.name} (Track {track}, SLA {sla_hours}h)" + (f". {note}" if note else ""))
+    notify.notify_residents(db, ticket, "ticket_assigned")
+    notify.notify_staff(db, ticket, "responder_assigned", "responder", notify.responders_for(db, ticket))
+    db.commit()
+    db.refresh(ticket)
+    return ticket
+
+
+# ---------------------------------------------------------------- verification
+def verify_closure(db: Session, ticket: Ticket, *, decision: str, actor: User, note: str | None) -> Ticket:
+    if ticket.status != S.resolved_pending_verification:
+        bad("Only tickets awaiting verification can be verified", 409)
+    if actor.role not in (C, V, ADM):
+        bad("Only coordinators or verifiers can verify closure", 403)
+    if not (note and note.strip()):
+        bad("A verification note is required")
+    if actor.id == ticket.resolved_by_user_id:
+        bad("The person who marked the work resolved cannot also verify it", 403)
+
+    frm = ticket.status
+    if decision == "accept":
+        ticket.status = S.closed
+        ticket.closed_at = utcnow()
+        add_event(db, ticket, "closure_verified", actor, from_status=frm, to_status=S.closed, note=note)
+        notify.notify_residents(db, ticket, "ticket_closed")
+    elif decision == "more_evidence":
+        ticket.status = S.in_progress
+        add_event(db, ticket, "more_evidence_requested", actor, from_status=frm, to_status=S.in_progress, note=note)
+    elif decision == "reopen":
+        ticket.status = S.reopened
+        ticket.reopen_count += 1
+        add_event(db, ticket, "verification_failed", actor, from_status=frm, to_status=S.reopened, note=note)
+        notify.notify_residents(db, ticket, "ticket_reopened")
+    else:
+        bad("decision must be one of: accept, more_evidence, reopen")
+    db.commit()
+    db.refresh(ticket)
+    return ticket
+
+
+def resident_reopen(db: Session, ticket: Ticket, reason: str) -> Ticket:
+    if ticket.status != S.closed:
+        bad("Only closed tickets can be reopened", 409)
+    if not reason.strip():
+        bad("Please say why the problem is not fixed")
+    ticket.status = S.reopened
+    ticket.reopen_count += 1
+    ticket.closed_at = None
+    add_event(db, ticket, "resident_reopen_request", None, from_status=S.closed, to_status=S.reopened,
+              note=reason.strip()[:1000])
+    notify.notify_staff(db, ticket, "coordinator_reopen_request", "coordinator",
+                        notify.users_with_role(db, Role.coordinator))
+    db.commit()
+    db.refresh(ticket)
+    return ticket
+
+
+# ---------------------------------------------------------------- merge
+def merge(db: Session, source: Ticket, target: Ticket, actor: User, note: str | None) -> Ticket:
+    if source.id == target.id:
+        bad("Cannot merge a ticket into itself")
+    if target.status not in ACTIVE_STATUSES:
+        bad("The target ticket is not active", 409)
+    if source.category_id != target.category_id:
+        bad("Only tickets of the same category can be merged")
+    moved = 0
+    for r in list(source.reports):
+        r.ticket_id = target.id
+        r.attached_as_confirmation = True
+        moved += 1
+    frm = source.status
+    source.status = S.rejected
+    source.merged_into_id = target.id
+    source.closed_at = utcnow()
+    add_event(db, source, "merged", actor, from_status=frm, to_status=S.rejected,
+              note=f"Merged into {target.public_tracking_id}" + (f". {note}" if note else ""))
+    db.flush()
+    db.refresh(target)
+    refresh_priority(target)
+    add_event(db, target, "merge_received", actor,
+              note=f"{moved} report(s) merged from {source.public_tracking_id}")
+    db.commit()
+    db.refresh(target)
+    notify.notify_residents(db, target, "report_attached")
+    db.commit()
+    return target
+
+
+# ---------------------------------------------------------------- escalation job
+def run_escalations(db: Session, now: datetime | None = None) -> dict:
+    """Send SLA reminders and escalate overdue tickets. Idempotent per level."""
+    now = now or utcnow()
+    counts = {"reminders": 0, "coordinator_escalations": 0, "oversight_escalations": 0}
+    working = [S.assigned, S.accepted, S.in_progress, S.waiting_info]
+    tickets = db.scalars(select(Ticket).where(Ticket.status.in_([s.value for s in working]),
+                                              Ticket.sla_due_at.is_not(None))).all()
+    for t in tickets:
+        due = aware(t.sla_due_at)
+        policy = sla_policy_for(db, t.category_id, t.assigned_organization.type if t.assigned_organization else "")
+        rules = (policy.escalation_rules if policy else {}) or {}
+        remind_before = rules.get("remind_before_hours", 12)
+        oversight_after = rules.get("oversight_after_overdue_hours")
+
+        if not t.reminder_sent and now >= due - timedelta(hours=remind_before) and now < due:
+            notify.notify_staff(db, t, "sla_reminder", "responder", notify.responders_for(db, t))
+            t.reminder_sent = True
+            add_event(db, t, "sla_reminder", note="Deadline approaching; responder reminded")
+            counts["reminders"] += 1
+        if now >= due and t.escalation_level < 1:
+            notify.notify_staff(db, t, "sla_overdue_responder", "responder", notify.responders_for(db, t))
+            notify.notify_staff(db, t, "sla_overdue_coordinator", "coordinator",
+                                notify.users_with_role(db, Role.coordinator))
+            t.escalation_level = 1
+            add_event(db, t, "escalated", note="Overdue: escalated to coordinator")
+            counts["coordinator_escalations"] += 1
+        if (oversight_after is not None and t.escalation_level < 2
+                and now >= due + timedelta(hours=oversight_after)):
+            notify.notify_staff(db, t, "sla_overdue_oversight", "oversight",
+                                notify.users_with_role(db, Role.oversight))
+            t.escalation_level = 2
+            add_event(db, t, "escalated", note=f"Overdue by {oversight_after}h+: escalated to oversight")
+            counts["oversight_escalations"] += 1
+    db.commit()
+    return counts

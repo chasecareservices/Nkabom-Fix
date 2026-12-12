@@ -1,0 +1,103 @@
+"""Demo/pilot seed data. Run: python -m app.seed  (idempotent; skips if data exists).
+
+The zone boundary, organizations and SLA hours are PLACEHOLDERS for the pilot
+setup in Week 0 — replace them with the confirmed zone and partner agreements.
+"""
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .db import Base, SessionLocal, engine
+from .models import Category, Organization, Role, SLAPolicy, User, Zone
+from .security import hash_password
+
+DEMO_PASSWORD = "pilot123"  # demo only — never use in a real deployment
+
+PILOT_ZONE_POLYGON = {
+    "type": "Polygon",
+    # [lng, lat] — placeholder rectangle (~2 km x 2 km). Replace with the real zone boundary.
+    "coordinates": [[[-0.2100, 5.5500], [-0.1900, 5.5500], [-0.1900, 5.5700], [-0.2100, 5.5700], [-0.2100, 5.5500]]],
+}
+
+
+def seed(db: Session) -> bool:
+    if db.scalar(select(Zone.id).limit(1)):
+        return False
+
+    db.add(Zone(name="Pilot Zone 1", code="Z01", population_estimate=5000, boundary_geometry=PILOT_ZONE_POLYGON))
+
+    orgs = {
+        "municipal": Organization(name="Municipal Assembly — Works Department", type="municipal"),
+        "utility": Organization(name="Water Utility — District Office", type="utility"),
+        "waste": Organization(name="Waste Collection Operator", type="waste_operator"),
+        "facility": Organization(name="Public Facilities Management", type="facility"),
+        "zone_team": Organization(name="Zone 1 Community Repair Team", type="zone_team"),
+        "coord": Organization(name="Pilot Coordination Office", type="coordination"),
+    }
+    db.add_all(orgs.values())
+    db.flush()
+
+    cats = {
+        "water_leak": Category(code="water_leak", name="Water leak / broken pipe", default_severity=4,
+                               default_organization_id=orgs["utility"].id),
+        "solid_waste": Category(code="solid_waste", name="Solid waste / overflowing collection point",
+                                default_severity=3, community_resolvable=True,
+                                default_organization_id=orgs["waste"].id),
+        "drainage": Category(code="drainage", name="Blocked drain / culvert", default_severity=3,
+                             community_resolvable=True, default_organization_id=orgs["municipal"].id),
+        "streetlight": Category(code="streetlight", name="Streetlight not working", default_severity=2,
+                                default_organization_id=orgs["municipal"].id),
+        "facility": Category(code="facility", name="Clinic / school / public facility maintenance",
+                             default_severity=3, default_organization_id=orgs["facility"].id),
+    }
+    db.add_all(cats.values())
+    db.flush()
+
+    rules = {"remind_before_hours": 12, "oversight_after_overdue_hours": 48}
+    for code, hours, org_type in [
+        ("water_leak", 72, "utility"),
+        ("solid_waste", 48, "waste_operator"),
+        ("drainage", 120, "municipal"),
+        ("streetlight", 168, "municipal"),
+        ("facility", 120, "facility"),
+        ("solid_waste", 72, "zone_team"),
+        ("drainage", 96, "zone_team"),
+    ]:
+        db.add(SLAPolicy(category_id=cats[code].id, organization_type=org_type, duration_hours=hours,
+                         escalation_rules=rules))
+    # Fallback for any category assigned to an org type without a specific policy.
+    for c in cats.values():
+        db.add(SLAPolicy(category_id=c.id, organization_type=None, duration_hours=168, escalation_rules=rules))
+
+    pw = hash_password(DEMO_PASSWORD)
+    users = [
+        ("admin@pilot.local", "Pilot Admin", Role.admin, "coord"),
+        ("coordinator@pilot.local", "Ama Coordinator", Role.coordinator, "coord"),
+        ("verifier@pilot.local", "Kofi Verifier", Role.verifier, "coord"),
+        ("oversight@pilot.local", "Oversight Partner", Role.oversight, None),
+        ("steward@pilot.local", "Esi Steward", Role.steward, None),
+        ("water@pilot.local", "Water Utility Responder", Role.responder, "utility"),
+        ("works@pilot.local", "Works Dept Responder", Role.responder, "municipal"),
+        ("waste@pilot.local", "Waste Operator Responder", Role.responder, "waste"),
+        ("facility@pilot.local", "Facilities Responder", Role.responder, "facility"),
+        ("team@pilot.local", "Zone Team Lead", Role.responder, "zone_team"),
+    ]
+    for email, name, role, org in users:
+        db.add(User(phone_or_email=email, name=name, role=role.value,
+                    organization_id=orgs[org].id if org else None, password_hash=pw))
+    db.commit()
+    return True
+
+
+def main() -> None:
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        created = seed(db)
+    print("Seeded pilot data." if created else "Data already present; nothing to do.")
+    if created:
+        print(f"Demo logins (password '{DEMO_PASSWORD}'): coordinator@pilot.local, steward@pilot.local, "
+              "water@pilot.local, works@pilot.local, waste@pilot.local, team@pilot.local, "
+              "verifier@pilot.local, oversight@pilot.local, admin@pilot.local")
+
+
+if __name__ == "__main__":
+    main()

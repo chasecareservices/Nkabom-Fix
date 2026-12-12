@@ -1,0 +1,118 @@
+"""Notification service: templates + a provider interface.
+
+Every message goes into the `notifications` outbox. The MockProvider marks it
+sent immediately; a WhatsApp/SMS provider can replace it later without
+changing callers.
+"""
+from typing import Protocol
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..models import Notification, Role, Ticket, User, utcnow
+from ..security import decrypt_contact, mask_contact
+
+TEMPLATES: dict[str, str] = {
+    "report_received": "Thank you. Your report is logged as {tracking_id}. We will update you as it progresses.",
+    "report_attached": (
+        "Thank you. This problem was already reported as {tracking_id}. "
+        "Your report was added as a confirmation, which raises its priority."
+    ),
+    "ticket_assigned": "Update on {tracking_id}: assigned to {organization}. Target date: {due}.",
+    "ticket_in_progress": "Update on {tracking_id}: work has started.",
+    "ticket_waiting_info": "Update on {tracking_id}: the team needs more information. A steward may contact you.",
+    "ticket_resolved": "Update on {tracking_id}: the team reports it is fixed. It is now being verified.",
+    "ticket_closed": "{tracking_id} is verified as fixed and closed. Reply REOPEN {tracking_id} if it is not fixed.",
+    "ticket_reopened": "{tracking_id} has been reopened and will be reviewed again.",
+    "ticket_rejected": "{tracking_id} could not be actioned: {note}",
+    "responder_assigned": "New ticket {tracking_id} ({category}) assigned to your team. Due {due}.",
+    "coordinator_reopen_request": "Resident asked to reopen {tracking_id} ({category}). Please review.",
+    "sla_reminder": "Reminder: {tracking_id} ({category}) is due {due}.",
+    "sla_overdue_responder": "OVERDUE: {tracking_id} ({category}) passed its deadline ({due}).",
+    "sla_overdue_coordinator": "Escalation: {tracking_id} ({category}) assigned to {organization} is overdue (due {due}).",
+    "sla_overdue_oversight": "Second escalation: {tracking_id} ({category}) is still overdue (due {due}).",
+}
+
+
+class Provider(Protocol):
+    def send(self, notification: Notification, raw_recipient: str | None) -> bool: ...
+
+
+class MockProvider:
+    def send(self, notification: Notification, raw_recipient: str | None) -> bool:
+        return True
+
+
+provider: Provider = MockProvider()
+
+
+def render(template: str, **ctx) -> str:
+    return TEMPLATES[template].format(**ctx)
+
+
+def _ctx(ticket: Ticket, **extra) -> dict:
+    due = ticket.sla_due_at.strftime("%Y-%m-%d %H:%M UTC") if ticket.sla_due_at else "to be set"
+    return {
+        "tracking_id": ticket.public_tracking_id,
+        "category": ticket.category.name if ticket.category else "",
+        "organization": ticket.assigned_organization.name if ticket.assigned_organization else "the responsible team",
+        "due": due,
+        "note": "",
+        **extra,
+    }
+
+
+def _queue(db: Session, *, ticket: Ticket | None, audience: str, channel: str, raw_recipient: str | None,
+           template: str, body: str) -> Notification:
+    n = Notification(
+        ticket_id=ticket.id if ticket else None,
+        audience=audience,
+        channel=channel,
+        recipient_ref=mask_contact(raw_recipient) if audience == "resident" else (raw_recipient or "-"),
+        template=template,
+        body=body,
+    )
+    db.add(n)
+    if provider.send(n, raw_recipient):
+        n.status = "sent"
+        n.sent_at = utcnow()
+    else:
+        n.status = "failed"
+    return n
+
+
+def notify_residents(db: Session, ticket: Ticket, template: str, only_report_id: int | None = None, **extra) -> None:
+    """Message every reporter on the ticket who left a contact and consented."""
+    body = render(template, **_ctx(ticket, **extra))
+    for report in ticket.reports:
+        if only_report_id is not None and report.id != only_report_id:
+            continue
+        if not report.reporter_contact_encrypted or report.consent_status == "declined":
+            continue
+        if report.contact_preference == "none":
+            continue
+        channel = report.contact_preference or report.source_channel
+        _queue(db, ticket=ticket, audience="resident", channel=channel,
+               raw_recipient=decrypt_contact(report.reporter_contact_encrypted), template=template, body=body)
+
+
+def notify_staff(db: Session, ticket: Ticket, template: str, audience: str, users: list[User], **extra) -> None:
+    body = render(template, **_ctx(ticket, **extra))
+    for u in users:
+        _queue(db, ticket=ticket, audience=audience, channel="email", raw_recipient=u.phone_or_email,
+               template=template, body=body)
+
+
+def users_with_role(db: Session, role: Role, organization_id: int | None = None) -> list[User]:
+    q = select(User).where(User.role == role.value, User.status == "active")
+    if organization_id is not None:
+        q = q.where(User.organization_id == organization_id)
+    return list(db.scalars(q).all())
+
+
+def responders_for(db: Session, ticket: Ticket) -> list[User]:
+    if ticket.assigned_user:
+        return [ticket.assigned_user]
+    if ticket.assigned_organization_id:
+        return users_with_role(db, Role.responder, ticket.assigned_organization_id)
+    return []

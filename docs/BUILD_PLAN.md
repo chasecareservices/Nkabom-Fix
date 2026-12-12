@@ -1,0 +1,77 @@
+# Build plan
+
+Status of the first milestone from `00_README.md`, plus decisions that still need an owner.
+
+## Architecture as built
+
+A modular monolith (per `03_TECHNICAL_ARCHITECTURE.md`):
+
+| Component | Location |
+|---|---|
+| Channel adapters (web, steward, mock messaging) | `backend/app/routers/intake.py`, `backend/app/adapters/messaging.py` |
+| Ticket service (intake, status machine, assignment, SLA, verification, merge, escalation) | `backend/app/services/tickets.py` |
+| Triage service (zone lookup, duplicates, priority) | `backend/app/services/triage.py` |
+| Notification service (templates, provider interface, outbox) | `backend/app/services/notifications.py` |
+| Reporting service | `backend/app/services/metrics.py` |
+| Public read model (strict field allow-list) | `backend/app/routers/reporting_public.py` |
+| Admin dashboard + intake UI | `frontend/src/pages/` |
+
+Choices made for the pilot (revisit as noted):
+
+- **Database**: SQLite by default, PostgreSQL via `DATABASE_URL`. Coordinates are stored as lat/lng and
+  distance is computed in Python (haversine) — fine for one zone. Move to PostGIS when expanding.
+- **Schema management**: `create_all` on start. **Add Alembic migrations before the first real deployment.**
+- **Auth**: built-in staff accounts (PBKDF2 password hashes, JWT). Residents need no account.
+- **File storage**: local disk (`UPLOAD_DIR`). Swap for private object storage in deployment.
+- **Background jobs**: in-process loop for SLA checks. Use a real scheduler/queue when running >1 worker.
+- **Rate limiting**: in-memory, single process.
+- **First-response time** is measured as ticket creation → responder accepts.
+
+## Milestone 1 checklist
+
+- [x] Mock messaging intake flow (WhatsApp/USSD simulation)
+- [x] Steward web form
+- [x] Ticket creation and status tracking
+- [x] Duplicate detection using location and category
+- [x] Assignment to an institution or zone team
+- [x] SLA countdown and overdue escalation
+- [x] Resident confirmation messages (mock provider)
+- [x] Administrator dashboard
+- [x] Basic anonymized public status view
+
+## Next sprint candidates
+
+1. Alembic migrations; PostgreSQL in CI.
+2. Admin screens to configure zones, categories, SLA policies, organizations, users and message templates
+   (today these come from `backend/app/seed.py`).
+3. Real WhatsApp adapter (webhook → `handle_message`), then USSD/SMS — after providers are chosen.
+4. Multi-language message templates.
+5. Coordinator view of the audit log; data export in JSON.
+6. Map view of tickets (lightweight, low-bandwidth tiles).
+7. Deployment setup (managed hosting, HTTPS, backups and a tested restore).
+8. Resident satisfaction prompt after closure.
+
+## Decisions still open (from the brief)
+
+These need an answer from the project team; current placeholders are in brackets.
+
+| Decision | Placeholder in code |
+|---|---|
+| Hosting environment | None yet — runs locally |
+| Authentication provider | Built-in email + password |
+| Geospatial database | Not required; PostGIS optional later |
+| File-storage provider | Local disk |
+| Messaging providers and countries of operation | Mock provider; phone formats assume Ghana (`+233`) in demos only |
+| Required languages | English only |
+| Data retention period | Not enforced yet |
+| Who can access reporter contact information | Coordinators and admins, audit-logged |
+| Payments or recorded micro-fix budget only | Recorded budget only; no payments |
+| Real pilot zone boundary | Placeholder ~2 km rectangle in `seed.py` |
+| Real SLA hours per category/partner | Placeholders in `seed.py` |
+| Which categories are sensitive (hidden from public) | None marked yet |
+
+## Missing project documents
+
+The handoff README lists `05_DATA_PRIVACY_AND_SAFETY.md`, `06_BUSINESS_MODEL_AND_IMPACT.md` and
+`07_CLAUDE_KICKOFF_PROMPT.md`. They were not provided; add them to `docs/` when available, and review the
+privacy implementation against document 05.

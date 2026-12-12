@@ -1,0 +1,52 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from .config import settings
+from .db import Base, SessionLocal, engine
+from .routers import auth_config, intake, reporting_public, tickets
+from .seed import seed
+from .services.tickets import run_escalations
+
+log = logging.getLogger("nkabom")
+
+
+async def _escalation_loop():
+    while True:
+        await asyncio.sleep(settings.escalation_interval_seconds)
+        try:
+            with SessionLocal() as db:
+                counts = run_escalations(db)
+            if any(counts.values()):
+                log.info("Escalation run: %s", counts)
+        except Exception:  # keep the loop alive; errors are logged
+            log.exception("Escalation run failed")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Pilot: create tables on start. Introduce Alembic migrations before the first real deployment.
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        seed(db)
+    task = asyncio.create_task(_escalation_loop()) if settings.run_background_jobs else None
+    yield
+    if task:
+        task.cancel()
+
+
+app = FastAPI(title="Nkabom Fix — Closed-Loop Neighborhood Fix System", version="0.1.0", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
+                   allow_methods=["*"], allow_headers=["*"])
+
+API = "/api"
+for r in (auth_config.router, intake.router, tickets.router, reporting_public.router):
+    app.include_router(r, prefix=API)
+
+
+@app.get("/api/health", tags=["ops"])
+def health():
+    return {"status": "ok"}
