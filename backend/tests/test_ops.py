@@ -21,3 +21,15 @@ def test_production_refuses_unsafe_defaults():
         assert needle in msg
     Settings(app_env="production", jwt_secret="x" * 40, contact_encryption_key="k",
              database_url="postgresql+psycopg://db/x", seed_demo_data=False).check_production_safety()
+
+
+def test_vercel_requirements_match_backend():
+    """Vercel installs from the root requirements.txt, which cannot include the backend's list."""
+    from pathlib import Path
+
+    def deps(path):
+        return sorted(line.strip() for line in Path(path).read_text().splitlines()
+                      if line.strip() and not line.strip().startswith("#"))
+
+    root = Path(__file__).resolve().parents[2]
+    assert deps(root / "requirements.txt") == deps(root / "backend" / "requirements.txt")
