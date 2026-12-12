@@ -47,7 +47,8 @@ Choices made for the pilot (revisit as noted):
 3. Real WhatsApp adapter (webhook → `handle_message`), then USSD/SMS — after providers are chosen.
 4. Multi-language message templates.
 5. ~~Audit log view~~ (done, admin only); data export in JSON.
-6. Map view of tickets (lightweight, low-bandwidth tiles).
+6. ~~Map view of tickets.~~ Done in sprint 4 (Leaflet + OpenStreetMap tiles). OpenStreetMap's public tile
+   server suits pilot-scale use with attribution; switch to a paid or self-hosted tile provider if usage grows.
 7. ~~Deployment setup (HTTPS, backups and a tested restore).~~ Done in sprint 3 (`docs/DEPLOYMENT.md`);
    still needs a chosen host and a real domain.
 8. ~~Resident satisfaction prompt after closure~~ and ~~weekly anonymized public summary~~. Done in sprint 4.

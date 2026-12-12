@@ -102,6 +102,9 @@ Test coordinates inside the placeholder zone: `5.5600, -0.2000`.
   funds marked released only after verification.
 - **Notifications**: templated messages into an outbox with a mock provider (staff page: *Messages*).
 - **Dashboard**: pilot scorecard metrics, filters, anonymized CSV export.
+- **Map view** of the ticket queue (same filters): dots coloured by urgency (overdue, due soon, needs triage,
+  in progress, awaiting verification, closed), sized by number of reports, with zone boundaries. Street
+  tiles come from OpenStreetMap; the map code loads only when opened.
 - **Public view**: anonymized issues (category, rounded location, status, date) and a weekly summary
   (reported, fixed, still open, median days to fix, resident rating); sensitive categories excluded.
   Tracking IDs are never listed publicly: they are the reporter's private key for status, reopening and rating.

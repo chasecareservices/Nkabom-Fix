@@ -80,6 +80,8 @@ Take a backup first.
   shared scheduler and rate-limit store first.
 - Uploaded photos and evidence are kept in the `uploads` Docker volume. Move them to private object
   storage before scaling out.
+- The staff map loads street tiles from `tile.openstreetmap.org` in the user's browser. That's fine for a pilot
+  (attribution is shown); for heavier use, switch to a commercial or self-hosted tile provider.
 - Logs: `docker compose logs -f backend`.
 - Messaging (WhatsApp/SMS) still uses the mock provider: messages appear under **Messages** in the staff
   console but are not sent. Connecting a real provider is a separate step.
