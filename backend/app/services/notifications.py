@@ -34,12 +34,16 @@ TEMPLATES: dict[str, str] = {
     ),
     "ticket_reopened": "{tracking_id} has been reopened and will be reviewed again.",
     "ticket_rejected": "{tracking_id} could not be actioned: {note}",
-    "responder_assigned": "New ticket {tracking_id} ({category}) assigned to your team. Due {due}.",
-    "coordinator_reopen_request": "Resident asked to reopen {tracking_id} ({category}). Please review.",
-    "sla_reminder": "Reminder: {tracking_id} ({category}) is due {due}.",
-    "sla_overdue_responder": "OVERDUE: {tracking_id} ({category}) passed its deadline ({due}).",
-    "sla_overdue_coordinator": "Escalation: {tracking_id} ({category}) assigned to {organization} is overdue (due {due}).",
-    "sla_overdue_oversight": "Second escalation: {tracking_id} ({category}) is still overdue (due {due}).",
+    "responder_assigned": "New job {tracking_id}: {category} at {location}. Due {due}. {link}",
+    "coordinator_reopen_request": "Resident asked to reopen {tracking_id} ({category}). Please review. {link}",
+    "sla_reminder": "Reminder: job {tracking_id} ({category} at {location}) is due {due}. {link}",
+    "sla_overdue_responder": "OVERDUE: job {tracking_id} ({category} at {location}) passed its deadline ({due}). {link}",
+    "sla_overdue_coordinator": (
+        "Escalation: {tracking_id} ({category}) assigned to {organization} is overdue (due {due}). {link}"
+    ),
+    "sla_overdue_oversight": (
+        "Second escalation: {tracking_id} ({category}) assigned to {organization} is still overdue (due {due}). {link}"
+    ),
 }
 
 
@@ -68,7 +72,8 @@ def _deliver(db: Session, n: Notification, raw_recipient: str | None) -> None:
         session = whatsapp_session(db, raw_recipient)
         last = aware(session.last_inbound_at) if session and session.last_inbound_at else None
         in_window = last is not None and utcnow() - last < timedelta(hours=whatsapp.SESSION_WINDOW_HOURS)
-        ok, error = whatsapp.send(raw_recipient, n.body, use_template=not in_window)
+        template = settings.whatsapp_template_name if n.audience == "resident" else settings.whatsapp_staff_template_name
+        ok, error = whatsapp.send(raw_recipient, n.body, use_template=not in_window, template_name=template)
     else:
         ok, error = provider.send(n, raw_recipient), None
     n.status = "sent" if ok else "failed"
@@ -76,7 +81,7 @@ def _deliver(db: Session, n: Notification, raw_recipient: str | None) -> None:
     n.error = error
 
 
-PLACEHOLDERS = {"tracking_id", "category", "organization", "due", "note"}
+PLACEHOLDERS = {"tracking_id", "category", "organization", "due", "note", "location", "link"}
 
 
 def template_body(db: Session, key: str) -> str:
@@ -106,13 +111,22 @@ def render(db: Session, template: str, **ctx) -> str:
 
 
 def _ctx(ticket: Ticket, **extra) -> dict:
-    due = ticket.sla_due_at.strftime("%Y-%m-%d %H:%M UTC") if ticket.sla_due_at else "to be set"
+    due = aware(ticket.sla_due_at).strftime("%a %d %b %H:%M UTC") if ticket.sla_due_at else "to be set"
+    if ticket.location_text:
+        location = ticket.location_text
+    elif ticket.latitude is not None:
+        location = f"{ticket.latitude:.5f},{ticket.longitude:.5f}"
+    else:
+        location = "location not given"
+    link = f"{settings.public_url}/staff/tickets/{ticket.id}" if settings.public_url and ticket.id else ""
     return {
         "tracking_id": ticket.public_tracking_id,
         "category": ticket.category.name if ticket.category else "",
         "organization": ticket.assigned_organization.name if ticket.assigned_organization else "the responsible team",
         "due": due,
         "note": "",
+        "location": location,
+        "link": link,
         **extra,
     }
 
@@ -123,7 +137,8 @@ def _queue(db: Session, *, ticket: Ticket | None, audience: str, channel: str, r
         ticket_id=ticket.id if ticket else None,
         audience=audience,
         channel=channel,
-        recipient_ref=mask_contact(raw_recipient) if audience == "resident" else (raw_recipient or "-"),
+        recipient_ref=(mask_contact(raw_recipient) if audience == "resident" or channel == "whatsapp"
+                       else (raw_recipient or "-")),
         template=template,
         body=body,
     )
@@ -152,10 +167,20 @@ def notify_residents(db: Session, ticket: Ticket, template: str, only_report_id:
                body=translation.from_english(body, language))
 
 
+def staff_alert_route(user: User) -> tuple[str, str]:
+    """(channel, recipient) for a staff alert: WhatsApp when we have a number, else the website only."""
+    if user.alert_phone:
+        return "whatsapp", user.alert_phone
+    if "@" not in user.phone_or_email and sum(ch.isdigit() for ch in user.phone_or_email) >= 9:
+        return "whatsapp", user.phone_or_email
+    return "website", user.phone_or_email
+
+
 def notify_staff(db: Session, ticket: Ticket, template: str, audience: str, users: list[User], **extra) -> None:
-    body = render(db, template, **_ctx(ticket, **extra))
+    body = render(db, template, **_ctx(ticket, **extra)).strip()
     for u in users:
-        _queue(db, ticket=ticket, audience=audience, channel="email", raw_recipient=u.phone_or_email,
+        channel, recipient = staff_alert_route(u)
+        _queue(db, ticket=ticket, audience=audience, channel=channel, raw_recipient=recipient,
                template=template, body=body)
 
 

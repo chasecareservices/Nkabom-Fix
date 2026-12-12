@@ -123,7 +123,7 @@ Coordinators and admins configure the pilot from **Settings** in the staff conso
 - **Organizations**: departments, utilities, operators, facilities, zone repair teams.
 - **SLA policies**: deadline per category and organization type, reminder timing, oversight escalation.
 - **Messages**: wording of every notification; only known `{placeholders}` are accepted.
-- **Users** and **Audit log** (admin only).
+- **Users** and **Audit log** (admin only). Give each fixer, coordinator and oversight person a **WhatsApp number for job alerts**.
 
 Things are deactivated rather than deleted, so ticket history stays intact. Every change is audit-logged.
 

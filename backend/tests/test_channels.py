@@ -262,3 +262,76 @@ def test_row_level_security_on_every_table(client):
             "SELECT relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
             "WHERE n.nspname = current_schema() AND c.relkind = 'r' AND NOT c.relrowsecurity")).all()
     assert rows == [], f"Tables without row level security (add them to a migration): {rows}"
+
+
+def _report_and_assign(client):
+    r = client.post("/api/reports", data={"data": json.dumps({
+        "category_code": "water_leak", "description": "Burst pipe flooding the road",
+        "latitude": 5.5605, "longitude": -0.2005, "location_text": "Near the market"})})
+    assert r.status_code == 200, r.text
+    coord = login(client, "coordinator")
+    t = next(x for x in client.get("/api/tickets", headers=coord).json()
+             if x["public_tracking_id"] == r.json()["tracking_id"])
+    detail = client.get(f"/api/tickets/{t['id']}", headers=coord).json()
+    usual = detail["category"]["default_organization_id"]  # the usual fixer for water leaks
+    orgs = {o["id"]: o for o in client.get("/api/config/organizations", headers=coord).json()}
+    assert orgs[usual]["type"] == "utility"
+    r = client.post(f"/api/tickets/{t['id']}/assign", headers=coord,
+                    json={"organization_id": usual, "resolution_track": "A"})
+    assert r.status_code == 200, r.text
+    return t, coord
+
+
+def test_new_job_alert_reaches_fixer_on_whatsapp(client, graph, configure):
+    configure(public_url="https://fix.example.org")
+    admin = login(client, "admin")
+    users = client.get("/api/admin/users", headers=admin).json()
+    water = next(u for u in users if u["phone_or_email"] == "water@pilot.local")
+    r = client.patch(f"/api/admin/users/{water['id']}", headers=admin, json={
+        "name": water["name"], "role": water["role"], "organization_id": water["organization_id"],
+        "status": "active", "alert_phone": "024 400 0999"})
+    assert r.status_code == 200 and r.json()["alert_phone"] == "233244000999"
+    bad = client.patch(f"/api/admin/users/{water['id']}", headers=admin, json={
+        "name": water["name"], "role": water["role"], "organization_id": water["organization_id"],
+        "status": "active", "alert_phone": "call me"})
+    assert bad.status_code == 422
+
+    t, coord = _report_and_assign(client)
+    alert = next(m for m in graph if m["to"] == "233244000999")
+    # Staff haven't messaged the number, so the approved staff template is used.
+    assert alert["type"] == "template" and alert["template"]["name"] == "staff_alert"
+    text_ = alert["template"]["components"][0]["parameters"][0]["text"]
+    assert text_.startswith(f"New job {t['public_tracking_id']}: Water leak")
+    assert "Near the market" in text_ and "Due " in text_
+    assert f"https://fix.example.org/staff/tickets/{t['id']}" in text_
+
+    out = client.get("/api/notifications", headers=coord).json()
+    row = next(n for n in out if n["template"] == "responder_assigned" and n["channel"] == "whatsapp")
+    assert row["status"] == "sent" and row["recipient_ref"].endswith("999") and "233244000999" not in row["recipient_ref"]
+    # Other responders in the organization without a number get a website-only entry.
+    assert all(n["channel"] in ("whatsapp", "website") for n in out if n["audience"] != "resident")
+
+
+def test_overdue_escalation_alerts_on_whatsapp(client, graph):
+    from app.models import Ticket, User
+
+    with SessionLocal() as db:
+        for login_, phone in (("coordinator@pilot.local", "0200000001"), ("oversight@pilot.local", "0200000002")):
+            db.scalar(select(User).where(User.phone_or_email == login_)).alert_phone = phone
+        db.commit()
+    t, coord = _report_and_assign(client)
+    with SessionLocal() as db:
+        ticket = db.get(Ticket, t["id"])
+        ticket.sla_due_at = utcnow() - timedelta(hours=100)
+        db.commit()
+    for _ in range(2):
+        client.post("/api/admin/run-escalations", headers=coord)
+    to = {m["to"] for m in graph}
+    assert {"233200000001", "233200000002"} <= to
+
+
+def test_staff_without_number_stay_on_website(client):
+    t, coord = _report_and_assign(client)
+    out = client.get("/api/notifications", headers=coord).json()
+    rows = [n for n in out if n["template"] == "responder_assigned"]
+    assert rows and all(n["channel"] == "website" and n["status"] == "sent" for n in rows)

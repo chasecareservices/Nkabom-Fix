@@ -174,11 +174,22 @@ function ReportRow({ ticket, report: r, canReveal }) {
 
 function AssignForm({ ticket, run }) {
   const [orgs, setOrgs] = useState([])
-  const [org, setOrg] = useState('')
+  // Pre-select the current fixer, or else the usual fixer for this type of problem (Settings → Categories).
+  const suggested = ticket.assigned_organization_id || ticket.category.default_organization_id || ''
+  const [org, setOrg] = useState(suggested ? String(suggested) : '')
   const [track, setTrack] = useState('A')
   const [hours, setHours] = useState('')
   const [note, setNote] = useState('')
-  useEffect(() => { api('/config/organizations').then((o) => setOrgs(o.filter((x) => x.type !== 'coordination'))) }, [])
+  useEffect(() => {
+    api('/config/organizations').then((list) => {
+      const usable = list.filter((x) => x.type !== 'coordination')
+      setOrgs(usable)
+      const o = usable.find((x) => String(x.id) === String(suggested))
+      if (o && o.type === 'zone_team' && ticket.category.community_resolvable) setTrack('B')
+      else if (!o) setOrg('')
+    })
+  }, [suggested, ticket.category.community_resolvable])
+  const usual = orgs.find((x) => x.id === ticket.category.default_organization_id)
   const submit = (e) => {
     e.preventDefault()
     run(() => api(`/tickets/${ticket.id}/assign`, {
@@ -195,8 +206,13 @@ function AssignForm({ ticket, run }) {
         if (o) setTrack(o.type === 'zone_team' ? 'B' : 'A')
       }} required aria-label="Organization">
         <option value="">Choose responsible organization</option>
-        {orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        {orgs.map((o) => (
+          <option key={o.id} value={o.id}>{o.name}{o.id === ticket.category.default_organization_id ? ' (usual fixer)' : ''}</option>
+        ))}
       </select>
+      {usual && String(usual.id) === org && ticket.status !== 'assigned' && (
+        <p className="small muted">Pre-selected: the usual fixer for {ticket.category.name}. Change it if needed.</p>
+      )}
       <div className="row">
         <select value={track} onChange={(e) => setTrack(e.target.value)} aria-label="Track">
           <option value="A">Track A – institutional</option>

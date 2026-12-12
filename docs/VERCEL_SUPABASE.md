@@ -82,6 +82,7 @@ Run the migration before (or right as) the new app version goes live. Migrations
 | `SUPABASE_SERVICE_ROLE_KEY` | the secret key from step 1.4 |
 | `SUPABASE_STORAGE_BUCKET` | `evidence` |
 | `CRON_SECRET` | 32+ random characters. Vercel Cron sends it automatically. |
+| `PUBLIC_URL` | your site URL; staff alerts link straight to the job |
 | `CORS_ORIGINS` | your site URL, e.g. `https://nkabom-fix.vercel.app` (comma-separate several) |
 | `PILOT_OPERATING_COST` | optional, for cost-per-closed-issue |
 | WhatsApp and translation variables | see sections 3 and 4 |
@@ -126,7 +127,21 @@ You need a Meta Business account, an app with the **WhatsApp** product, and a ph
    - If you use another name or language, set `WHATSAPP_TEMPLATE_NAME` and `WHATSAPP_TEMPLATE_LANGUAGE`.
 
    Until the template is approved, late updates show as **failed** in Messages, with Meta's error.
-7. `DEFAULT_COUNTRY_CODE` (default `233`, Ghana) turns local numbers like `0244…` from the web form into WhatsApp format. That way, a resident who reports on the website and later messages on WhatsApp is recognised as the same person (for confirmations, RATE and REOPEN).
+7. **Staff alert template.** Fixers, coordinators and oversight get job alerts on WhatsApp:
+   - new job
+   - reminder before the deadline
+   - overdue
+   - escalation to the coordinator, then to oversight
+
+   Staff rarely message the number first, so these nearly always need a second approved template:
+   - Name: `staff_alert`. Category: **Utility**. Language: English.
+   - Body: `Nkabom Fix job alert: {{1}}`
+   - Set `WHATSAPP_STAFF_TEMPLATE_NAME` if you use another name.
+
+   Then in **Settings → Users**, fill in each person's **WhatsApp number for job alerts**. Staff who sign in with a phone number get alerts on that number automatically. Staff with no number only see alerts on the website (Messages page).
+
+   Example alert: *New job NKF-ABCD2345: Water leak / broken pipe at Near the market. Due Thu 17 Dec 14:00 UTC. https://…/staff/tickets/12*
+8. `DEFAULT_COUNTRY_CODE` (default `233`, Ghana) turns local numbers like `0244…` from the web form into WhatsApp format. That way, a resident who reports on the website and later messages on WhatsApp is recognised as the same person (for confirmations, RATE and REOPEN).
 
 **What residents can do on WhatsApp**
 - Say hi to get the category menu, then reply with a number. Share a **location pin** or type a landmark, describe the problem, and say yes or no to updates. They get a tracking ID.
@@ -163,6 +178,7 @@ Meta re-sends webhook calls it thinks failed. Each message ID is processed only 
 - [ ] Web report with a photo → the photo appears on the ticket and the `evidence` bucket stays private (its URL without the key returns an error)
 - [ ] WhatsApp: hi → menu; full report with a location pin → tracking ID; `STATUS` works
 - [ ] A message in Twi → the ticket shows the English text plus the original; replies arrive in Twi
+- [ ] Assign the ticket → the fixer's WhatsApp gets the `staff_alert` message with a working link
 - [ ] Assign the ticket → the resident gets an update on WhatsApp (inside 24 h: plain text)
 - [ ] After 24 h with no resident message, close the ticket → the update arrives through the template
 - [ ] Messages page: no unexpected **failed** rows

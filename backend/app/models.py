@@ -82,6 +82,9 @@ class User(Base):
     organization_id: Mapped[int | None] = mapped_column(ForeignKey("organizations.id"))
     name: Mapped[str] = mapped_column(String(200))
     phone_or_email: Mapped[str] = mapped_column(String(200), unique=True)
+    # WhatsApp number for job alerts (new jobs, reminders, escalations). If empty and the login is a
+    # phone number, alerts go to the login number; staff with neither only see alerts on the website.
+    alert_phone: Mapped[str | None] = mapped_column(String(30))
     password_hash: Mapped[str] = mapped_column(String(300))
     status: Mapped[str] = mapped_column(String(20), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

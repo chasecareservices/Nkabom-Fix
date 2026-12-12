@@ -48,6 +48,9 @@ Choices made for the pilot (revisit as noted):
    photos and voice notes over WhatsApp; USSD/SMS if needed.
 4. ~~Multi-language messages~~ Done in sprint 5 with Google Cloud Translation: inbound text goes to English,
    replies go back in the resident's language. The website has a Translate menu.
+10. ~~Fixers told about new jobs; reminders and escalations sent~~ Done in sprint 6: staff alerts by WhatsApp
+    (number set per user in Settings). The assign form pre-selects each category's usual fixer.
+    Next: fixers reply ACCEPT / DONE on WhatsApp instead of signing in.
 9. Hosting on Vercel + Supabase. Done in sprint 5 (`docs/VERCEL_SUPABASE.md`); not yet run against the live services.
 5. ~~Audit log view~~ (done, admin only); data export in JSON.
 6. ~~Map view of tickets.~~ Done in sprint 4 (Leaflet + OpenStreetMap tiles). OpenStreetMap's public tile

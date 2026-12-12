@@ -34,6 +34,7 @@ class CategoryOut(ORM):
     default_severity: int
     community_resolvable: bool
     sensitive: bool
+    default_organization_id: int | None = None
 
 
 class ZoneOut(ORM):

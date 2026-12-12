@@ -40,6 +40,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       CONTACT_ENCRYPTION_KEY: ${CONTACT_ENCRYPTION_KEY:?Set CONTACT_ENCRYPTION_KEY in .env}
       CORS_ORIGINS: ${PUBLIC_URL:-http://localhost:8080}
+      PUBLIC_URL: ${PUBLIC_URL:-}
       PILOT_OPERATING_COST: ${PILOT_OPERATING_COST:-}
     volumes:
       - uploads:/data/uploads

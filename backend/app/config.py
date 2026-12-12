@@ -47,6 +47,8 @@ class Settings:
     public_location_decimals: int = int(os.getenv("PUBLIC_LOCATION_DECIMALS", "3"))
     public_rate_limit_per_minute: int = int(os.getenv("PUBLIC_RATE_LIMIT_PER_MINUTE", "30"))
     pilot_operating_cost: float | None = _opt_float("PILOT_OPERATING_COST")
+    # Public address of the site, used for links in staff alerts, e.g. https://nkabom-fix.vercel.app
+    public_url: str = os.getenv("PUBLIC_URL", "").rstrip("/")
     auto_migrate: bool = os.getenv("AUTO_MIGRATE", "0" if _SERVERLESS else "1") == "1"
 
     # --- Serverless hosting (Vercel sets VERCEL=1). No in-process background loop, no connection pool,
@@ -70,6 +72,9 @@ class Settings:
     # It must have one body variable, e.g. "Update on your Nkabom Fix report: {{1}}".
     whatsapp_template_name: str = os.getenv("WHATSAPP_TEMPLATE_NAME", "ticket_update")
     whatsapp_template_language: str = os.getenv("WHATSAPP_TEMPLATE_LANGUAGE", "en")
+    # Approved template for alerts to staff (fixers, coordinators, oversight), one body variable,
+    # e.g. "Nkabom Fix job alert: {{1}}". Staff rarely message first, so most alerts use it.
+    whatsapp_staff_template_name: str = os.getenv("WHATSAPP_STAFF_TEMPLATE_NAME", "staff_alert")
     graph_api_version: str = os.getenv("GRAPH_API_VERSION", "v21.0")
     # Used to turn local numbers (0244...) into international format (233244...).
     default_country_code: str = os.getenv("DEFAULT_COUNTRY_CODE", "233")

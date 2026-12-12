@@ -75,7 +75,7 @@ def _template_text(body: str) -> str:
     return flat[:1024]
 
 
-def send(to: str, body: str, *, use_template: bool) -> tuple[bool, str | None]:
+def send(to: str, body: str, *, use_template: bool, template_name: str | None = None) -> tuple[bool, str | None]:
     """Send a message. Returns (ok, error). Never raises."""
     if not settings.whatsapp_enabled:
         return False, "WhatsApp is not configured"
@@ -83,7 +83,7 @@ def send(to: str, body: str, *, use_template: bool) -> tuple[bool, str | None]:
         message = {
             "type": "template",
             "template": {
-                "name": settings.whatsapp_template_name,
+                "name": template_name or settings.whatsapp_template_name,
                 "language": {"code": settings.whatsapp_template_language},
                 "components": [{"type": "body", "parameters": [{"type": "text", "text": _template_text(body)}]}],
             },
