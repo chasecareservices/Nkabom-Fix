@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import {
   BarChart3, Briefcase, ClipboardPen, Globe2, HandCoins, Home as HomeIcon, ListChecks, LogOut, Menu, MessageCircle,
@@ -7,26 +7,28 @@ import {
 import { useAuth } from './auth.jsx'
 import Logo from './components/Logo.jsx'
 import { Loading, initials } from './components/ui.jsx'
-import Admin from './pages/admin/Admin.jsx'
 import Chat from './pages/Chat.jsx'
-import Dashboard from './pages/Dashboard.jsx'
 import Home from './pages/Home.jsx'
 import Login from './pages/Login.jsx'
-import Outbox from './pages/Outbox.jsx'
 import Privacy from './pages/Privacy.jsx'
 import PublicIssues from './pages/PublicIssues.jsx'
-import Queue from './pages/Queue.jsx'
 import ReportForm from './pages/ReportForm.jsx'
-import FixerJob from './pages/hire/FixerJob.jsx'
-import FixerJobs from './pages/hire/FixerJobs.jsx'
 import FixerJoin from './pages/hire/FixerJoin.jsx'
-import FixerProfile from './pages/hire/FixerProfile.jsx'
-import HireAdmin from './pages/hire/HireAdmin.jsx'
 import HireJob from './pages/hire/HireJob.jsx'
 import HirePost from './pages/hire/HirePost.jsx'
-import TicketDetail from './pages/TicketDetail.jsx'
 import Track from './pages/Track.jsx'
 import TranslateMenu from './TranslateMenu.jsx'
+
+// Staff and fixer screens load only when opened, so residents on mobile data download less (week 7: low bandwidth).
+const Admin = lazy(() => import('./pages/admin/Admin.jsx'))
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'))
+const Outbox = lazy(() => import('./pages/Outbox.jsx'))
+const Queue = lazy(() => import('./pages/Queue.jsx'))
+const FixerJob = lazy(() => import('./pages/hire/FixerJob.jsx'))
+const FixerJobs = lazy(() => import('./pages/hire/FixerJobs.jsx'))
+const FixerProfile = lazy(() => import('./pages/hire/FixerProfile.jsx'))
+const HireAdmin = lazy(() => import('./pages/hire/HireAdmin.jsx'))
+const TicketDetail = lazy(() => import('./pages/TicketDetail.jsx'))
 
 const ROLE_NAMES = {
   admin: 'Administrator', coordinator: 'Coordinator', steward: 'Steward', responder: 'Fixer',
@@ -180,12 +182,45 @@ function StaffShell({ children }) {
   )
 }
 
+// A title per page, so people (and screen readers) know where they are (WCAG 2.4.2, Nielsen #1).
+const TITLES = [
+  [/^\/$/, 'Report and track neighbourhood repairs'],
+  [/^\/report/, 'Report a problem'],
+  [/^\/track/, 'Track a report'],
+  [/^\/public/, 'Neighbourhood status'],
+  [/^\/chat/, 'WhatsApp demo'],
+  [/^\/privacy/, 'Privacy policy'],
+  [/^\/login/, 'Sign in'],
+  [/^\/hire\/job/, 'Your job'],
+  [/^\/hire/, 'Hire a fixer'],
+  [/^\/fixers\/join/, 'Become a fixer'],
+  [/^\/fixer\/jobs\/\d+/, 'Job'],
+  [/^\/fixer\/jobs/, 'My jobs'],
+  [/^\/fixer\/profile/, 'My profile'],
+  [/^\/staff\/hire/, 'Fixers and paid jobs'],
+  [/^\/staff\/steward/, 'Report for a resident'],
+  [/^\/staff\/queue/, 'Tickets'],
+  [/^\/staff\/tickets/, 'Ticket'],
+  [/^\/staff\/dashboard/, 'Dashboard'],
+  [/^\/staff\/admin/, 'Settings'],
+  [/^\/staff\/outbox/, 'Messages'],
+]
+
+function usePageTitle(pathname) {
+  useEffect(() => {
+    const match = TITLES.find(([re]) => re.test(pathname))
+    document.title = `${match ? match[1] : 'Page not found'} · Nkabom Fix`
+  }, [pathname])
+}
+
 export default function App() {
   const { pathname } = useLocation()
+  usePageTitle(pathname)
   const staff = pathname.startsWith('/staff') || pathname.startsWith('/fixer/')
   const Shell = staff ? StaffShell : PublicShell
   return (
     <Shell>
+      <Suspense fallback={<Loading />}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/report" element={<ReportForm mode="resident" />} />
@@ -211,6 +246,7 @@ export default function App() {
         <Route path="/staff/outbox" element={<Protected roles={['coordinator']}><Outbox /></Protected>} />
         <Route path="*" element={<div className="card narrow empty"><h1>Page not found</h1><p>That page doesn’t exist.</p></div>} />
       </Routes>
+      </Suspense>
     </Shell>
   )
 }

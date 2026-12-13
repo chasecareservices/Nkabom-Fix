@@ -85,7 +85,7 @@ export default function PublicIssues() {
           ))}
         </div>
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {rows === null ? <Loading /> : (
         <div className="table-wrap responsive">
           <table>

@@ -41,7 +41,7 @@ export default function Dashboard() {
     api(`/metrics/summary?${qs}`).then(setM).catch((e) => setError(e.message))
   }, [filters])
 
-  if (error) return <p className="error">{error}</p>
+  if (error) return <p className="error" role="alert">{error}</p>
   if (!m) return <Loading />
 
   const groups = [

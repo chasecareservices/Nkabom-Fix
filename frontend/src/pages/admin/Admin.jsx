@@ -30,7 +30,7 @@ export default function Admin() {
     api('/admin/categories').then(setCats)
   }, [tab])
 
-  if (!hasRole('coordinator')) return <p className="error">Only coordinators and admins can change configuration.</p>
+  if (!hasRole('coordinator')) return <p className="error" role="alert">Only coordinators and admins can change configuration.</p>
   const orgOptions = orgs.map((o) => ({ value: o.id, label: o.name + (o.active ? '' : ' (inactive)') }))
   const catOptions = cats.map((c) => ({ value: c.id, label: c.name }))
 
@@ -120,7 +120,7 @@ export default function Admin() {
             { key: 'organization_id', label: 'Organization', type: 'select', numeric: true, options: orgOptions },
             { key: 'status', label: 'Status', type: 'select', required: true, editOnly: true, showInList: true,
               options: [{ value: 'active', label: 'active' }, { value: 'disabled', label: 'disabled' }] },
-            { key: 'password', label: 'Password (min. 8 characters)', type: 'password', required: true, createOnly: true },
+            { key: 'password', label: 'Password (at least 12 characters)', type: 'password', required: true, createOnly: true },
             { key: 'new_password', label: 'Reset password (optional)', type: 'password', editOnly: true },
           ]}
         />
@@ -198,7 +198,7 @@ function AuditLog() {
     <section>
       <h2>Audit log</h2>
       <p className="muted small">Sensitive actions: configuration changes, user changes, priority overrides, and every view of a reporter's contact details.</p>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <div className="table-wrap">
         <table>
           <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>

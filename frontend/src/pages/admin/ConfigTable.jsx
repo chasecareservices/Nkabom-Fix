@@ -139,12 +139,12 @@ export default function ConfigTable({ title, path, fields, empty, toBody, displa
         {editing === null && <button className="primary small" onClick={() => start('new')}>+ Add</button>}
       </div>
       {intro && <p className="muted small">{intro}</p>}
-      {flash && <p className="notice">{flash}</p>}
-      {error && editing === null && <p className="error">{error}</p>}
+      {flash && <p className="notice" role="status">{flash}</p>}
+      {error && editing === null && <p className="error" role="alert">{error}</p>}
       {editing !== null && editor}
       <div className="table-wrap">
         <table>
-          <thead><tr>{visible.map((f) => <th key={f.key}>{f.label}</th>)}<th /></tr></thead>
+          <thead><tr>{visible.map((f) => <th key={f.key}>{f.label}</th>)}<th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.id} className={row.active === false || row.status === 'disabled' ? 'inactive' : ''}>

@@ -297,7 +297,7 @@ class UserCreate(BaseModel):
     alert_phone: str | None = Field(default=None, max_length=30)
     role: Role
     organization_id: int | None = None
-    password: str = Field(min_length=8, max_length=200)
+    password: str = Field(min_length=12, max_length=200)
 
     @field_validator("alert_phone")
     @classmethod
@@ -316,7 +316,7 @@ class UserUpdate(BaseModel):
     def _phone(cls, v):
         return _alert_phone(v)
     status: str = Field(pattern="^(active|disabled)$")
-    new_password: str | None = Field(default=None, min_length=8, max_length=200)
+    new_password: str | None = Field(default=None, min_length=12, max_length=200)
 
 
 class UserAdminOut(ORM):
