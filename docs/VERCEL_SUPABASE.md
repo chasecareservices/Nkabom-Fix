@@ -126,18 +126,19 @@ You need a Meta Business account, an app with the **WhatsApp** product, and a ph
 2. **Phone number ID.** WhatsApp → API Setup → the number's *Phone number ID*, which is not the phone number itself. → `WHATSAPP_PHONE_NUMBER_ID`
 3. **App secret.** App settings → Basic. → `WHATSAPP_APP_SECRET`. Every webhook call is checked against it, and unsigned or wrongly signed calls are refused.
 4. **Verify token.** Any random string you choose. → `WHATSAPP_VERIFY_TOKEN`
-5. Redeploy, then go to WhatsApp → Configuration → Webhook:
+5. **Privacy page.** Set `VITE_OPERATOR_NAME` (who runs the service) and `VITE_PRIVACY_CONTACT` (an email or phone number for privacy questions). The site then shows them at `https://<your-app>/privacy`. Put that URL in the Meta app under **App settings → Basic → Privacy policy URL**. Meta needs it before the app can be switched to **Live**, and only a Live app receives real customers' messages.
+6. Redeploy, then go to WhatsApp → Configuration → Webhook:
    - Callback URL: `https://<your-app>/api/channels/whatsapp/webhook`
    - Verify token: same as above
    - Under webhook fields, subscribe to **messages**.
-6. **Update template.** WhatsApp only delivers free-form messages within **24 hours** of the resident's last message. Later updates (for example "fixed and closed" days afterwards) must use an approved template:
+7. **Update template.** WhatsApp only delivers free-form messages within **24 hours** of the resident's last message. Later updates (for example "fixed and closed" days afterwards) must use an approved template:
    - Name: `ticket_update`. Category: **Utility**. Language: English.
    - Body with one variable: `Nkabom Fix update: {{1}}`
    - The app puts the whole update text into `{{1}}`.
    - If you use another name or language, set `WHATSAPP_TEMPLATE_NAME` and `WHATSAPP_TEMPLATE_LANGUAGE`.
 
    Until the template is approved, late updates show as **failed** in Messages, with Meta's error.
-7. **Staff alert template.** Fixers, coordinators and oversight get job alerts on WhatsApp:
+8. **Staff alert template.** Fixers, coordinators and oversight get job alerts on WhatsApp:
    - new job
    - reminder before the deadline
    - overdue
@@ -151,14 +152,19 @@ You need a Meta Business account, an app with the **WhatsApp** product, and a ph
    Then in **Settings → Users**, fill in each person's **WhatsApp number for job alerts**. Staff who sign in with a phone number get alerts on that number automatically. Staff with no number only see alerts on the website (Messages page).
 
    Example alert: *New job NKF-ABCD2345: Water leak / broken pipe at Near the market. Due Thu 17 Dec 14:00 UTC. https://…/staff/tickets/12*
-8. `DEFAULT_COUNTRY_CODE` (default `233`, Ghana) turns local numbers like `0244…` from the web form into WhatsApp format. That way, a resident who reports on the website and later messages on WhatsApp is recognised as the same person (for confirmations, RATE and REOPEN).
+9. `DEFAULT_COUNTRY_CODE` (default `233`, Ghana) turns local numbers like `0244…` from the web form into WhatsApp format. That way, a resident who reports on the website and later messages on WhatsApp is recognised as the same person (for confirmations, RATE and REOPEN).
 
 **What residents can do on WhatsApp**
 - Say hi to get the category menu, then reply with a number. Share a **location pin** or type a landmark, describe the problem, and say yes or no to updates. They get a tracking ID.
 - `STATUS <ID>` checks a report.
 - `RATE <ID> 1-5` rates a closed report. `REOPEN <ID>` reopens it.
 - `LANG ak` (or `ee`, `gaa`, `ha`, `dag`, `fr`, `en`) chooses the reply language.
-- Photos and voice notes get a polite "text or location only" reply for now. Photo intake over WhatsApp is a planned next step.
+- Send up to 3 **photos** with a report (a photo can be the first message; its caption can be the description).
+- `STOP` deletes their number from their reports and ends updates.
+- Voice notes and video get a polite "text, photos or location only" reply for now.
+
+**What fixers can do on WhatsApp** (numbers set in Settings → Users): `JOBS`, `ACCEPT <ID>`,
+`DECLINE <ID> <reason>`, `START <ID>`, `INFO <ID> <question>`, and a photo captioned `DONE <ID>` to finish a job.
 
 Meta re-sends webhook calls it thinks failed. Each message ID is processed only once.
 
@@ -187,8 +193,11 @@ Meta re-sends webhook calls it thinks failed. Each message ID is processed only 
 - [ ] Staff sign-in works; demo accounts do **not** exist
 - [ ] Web report with a photo → the photo appears on the ticket and the `evidence` bucket stays private (its URL without the key returns an error)
 - [ ] WhatsApp: hi → menu; full report with a location pin → tracking ID; `STATUS` works
+- [ ] WhatsApp: send a photo first, then finish the report → the photo appears on the ticket
 - [ ] A message in Twi → the ticket shows the English text plus the original; replies arrive in Twi
 - [ ] Assign the ticket → the fixer's WhatsApp gets the `staff_alert` message with a working link
+- [ ] From the fixer's phone: `ACCEPT <ID>`, `START <ID>`, then a photo captioned `DONE <ID>` → the job shows the photo and waits for verification
+- [ ] From a number that is not staff, `ACCEPT <ID>` → the normal resident menu, and the job does not change
 - [ ] Assign the ticket → the resident gets an update on WhatsApp (inside 24 h: plain text)
 - [ ] After 24 h with no resident message, close the ticket → the update arrives through the template
 - [ ] Messages page: no unexpected **failed** rows

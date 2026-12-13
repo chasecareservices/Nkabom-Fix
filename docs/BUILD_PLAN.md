@@ -45,12 +45,14 @@ Choices made for the pilot (revisit as noted):
 2. ~~Admin screens to configure zones, categories, SLA policies, organizations, users and message templates.~~
    Done in sprint 2 (Settings page). `seed.py` now only provides demo starting data.
 3. ~~Real WhatsApp adapter (webhook → `handle_message`)~~ Done in sprint 5 (WhatsApp Cloud API). Still to do:
-   photos and voice notes over WhatsApp; USSD/SMS if needed.
+   ~~photos over WhatsApp~~ (done in sprint 7: up to 3 per report, and a caption can be the description);
+   voice notes; USSD/SMS if needed.
 4. ~~Multi-language messages~~ Done in sprint 5 with Google Cloud Translation: inbound text goes to English,
    replies go back in the resident's language. The website has a Translate menu.
 10. ~~Fixers told about new jobs; reminders and escalations sent~~ Done in sprint 6: staff alerts by WhatsApp
     (number set per user in Settings). The assign form pre-selects each category's usual fixer.
-    Next: fixers reply ACCEPT / DONE on WhatsApp instead of signing in.
+    ~~Next: fixers reply ACCEPT / DONE on WhatsApp instead of signing in.~~ Done in sprint 7: JOBS, ACCEPT,
+    DECLINE, START, INFO and DONE, with evidence photos sent on WhatsApp.
 9. Hosting on Vercel + Supabase. Done in sprint 5 (`docs/VERCEL_SUPABASE.md`); not yet run against the live services.
 5. ~~Audit log view~~ (done, admin only); data export in JSON.
 6. ~~Map view of tickets.~~ Done in sprint 4 (Leaflet + OpenStreetMap tiles). OpenStreetMap's public tile
@@ -79,8 +81,12 @@ These need an answer from the project team; current placeholders are in brackets
 | Which categories are sensitive (hidden from public) | None marked yet — Settings → Categories |
 | Who may change configuration | Coordinators and admins; user accounts and the audit log are admin-only |
 
-## Missing project documents
+## Project documents
 
-The handoff README lists `05_DATA_PRIVACY_AND_SAFETY.md`, `06_BUSINESS_MODEL_AND_IMPACT.md` and
-`07_CLAUDE_KICKOFF_PROMPT.md`. They were not provided; add them to `docs/` when available, and review the
-privacy implementation against document 05.
+- `05_DATA_PRIVACY_AND_SAFETY.md`: written in sprint 7 from what the software actually does. It lists the
+  decisions and gaps to close before real residents use the system: automatic deletion, narrower steward and
+  oversight access, a `STOP` reply, and data-protection registration.
+- `06_BUSINESS_MODEL_AND_IMPACT.md`: written in sprint 7. Prices and costs are blanks to fill in from quotes
+  and pilot results.
+- `partners/`: a one-page partner brief and a letter of intent template.
+- `07_CLAUDE_KICKOFF_PROMPT.md` was never provided and is no longer needed: the build plan replaced it.

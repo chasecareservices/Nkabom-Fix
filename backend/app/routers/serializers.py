@@ -1,12 +1,23 @@
 from datetime import timedelta
 
-from ..models import ACTIVE_STATUSES, MicroFixProject, Ticket, TicketStatus as S, User, utcnow
+from ..config import settings
+from ..models import ACTIVE_STATUSES, MicroFixProject, Role, Ticket, TicketStatus as S, User, utcnow
 from ..schemas import (AttachmentOut, CategoryOut, EventOut, FeedbackOut, MicroFixOut, ReportOut, TicketDetail,
                        TicketSummary)
 from ..services.tickets import allowed_transitions
 from ..services.triage import aware, unique_confirmations
 
 DUE_SOON = timedelta(hours=24)
+HIDDEN = "Hidden: oversight users see problem type, area and progress, not what residents wrote."
+
+
+def residents_hidden(user: User | None) -> bool:
+    """Oversight follows performance, not individual residents: no free text, landmarks or resident photos."""
+    return user is not None and user.role == Role.oversight.value
+
+
+def _area(value: float | None) -> float | None:
+    return round(value, settings.public_location_decimals) if value is not None else None
 
 
 def sla_state(t: Ticket) -> str:
@@ -25,15 +36,16 @@ def sla_state(t: Ticket) -> str:
     return "on_track"
 
 
-def _summary_fields(t: Ticket) -> dict:
+def _summary_fields(t: Ticket, user: User | None = None) -> dict:
+    hide = residents_hidden(user)
     return dict(
         id=t.id,
         public_tracking_id=t.public_tracking_id,
         category=CategoryOut.model_validate(t.category),
-        description=t.description,
-        location_text=t.location_text,
-        latitude=t.latitude,
-        longitude=t.longitude,
+        description=HIDDEN if hide else t.description,
+        location_text=None if hide else t.location_text,
+        latitude=_area(t.latitude) if hide else t.latitude,
+        longitude=_area(t.longitude) if hide else t.longitude,
         zone_id=t.zone_id,
         source_channel=t.source_channel,
         status=t.status,
@@ -52,16 +64,18 @@ def _summary_fields(t: Ticket) -> dict:
     )
 
 
-def ticket_summary(t: Ticket) -> TicketSummary:
-    return TicketSummary(**_summary_fields(t))
+def ticket_summary(t: Ticket, user: User | None = None) -> TicketSummary:
+    return TicketSummary(**_summary_fields(t, user))
 
 
 def ticket_detail(t: Ticket, user: User, microfix: MicroFixProject | None, feedback=()) -> TicketDetail:
+    hide = residents_hidden(user)
     reports = [
         ReportOut(
-            id=r.id, source_channel=r.source_channel, description=r.description, language=r.language,
-            original_description=r.original_description, latitude=r.latitude,
-            longitude=r.longitude, location_text=r.location_text, consent_status=r.consent_status,
+            id=r.id, source_channel=r.source_channel, description=HIDDEN if hide else r.description,
+            language=r.language, original_description=None if hide else r.original_description,
+            latitude=_area(r.latitude) if hide else r.latitude, longitude=_area(r.longitude) if hide else r.longitude,
+            location_text=None if hide else r.location_text, consent_status=r.consent_status,
             contact_preference=r.contact_preference, has_contact=bool(r.reporter_contact_encrypted),
             submitted_by_user_id=r.submitted_by_user_id, attached_as_confirmation=r.attached_as_confirmation,
             created_at=aware(r.created_at),
@@ -69,7 +83,7 @@ def ticket_detail(t: Ticket, user: User, microfix: MicroFixProject | None, feedb
         for r in t.reports
     ]
     return TicketDetail(
-        **_summary_fields(t),
+        **_summary_fields(t, user),
         severity=t.severity,
         context_score=t.context_score,
         priority_reason=t.priority_reason,
@@ -79,10 +93,10 @@ def ticket_detail(t: Ticket, user: User, microfix: MicroFixProject | None, feedb
         closed_at=aware(t.closed_at),
         reopen_count=t.reopen_count,
         reports=reports,
-        attachments=[AttachmentOut.model_validate(a) for a in t.attachments],
+        attachments=[AttachmentOut.model_validate(a) for a in t.attachments if not hide or a.kind == "evidence"],
         allowed_transitions=allowed_transitions(user, t),
         microfix=MicroFixOut.model_validate(microfix) if microfix else None,
-        feedback=[FeedbackOut(id=f.id, rating=f.rating, comment=f.comment, channel=f.channel,
+        feedback=[FeedbackOut(id=f.id, rating=f.rating, comment=None if hide else f.comment, channel=f.channel,
                               created_at=aware(f.created_at)) for f in feedback],
     )
 

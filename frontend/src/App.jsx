@@ -13,6 +13,7 @@ import Dashboard from './pages/Dashboard.jsx'
 import Home from './pages/Home.jsx'
 import Login from './pages/Login.jsx'
 import Outbox from './pages/Outbox.jsx'
+import Privacy from './pages/Privacy.jsx'
 import PublicIssues from './pages/PublicIssues.jsx'
 import Queue from './pages/Queue.jsx'
 import ReportForm from './pages/ReportForm.jsx'
@@ -100,6 +101,8 @@ function PublicShell({ children }) {
             <NavLink to="/fixers/join">Become a fixer</NavLink>
             <NavLink to="/public">Status</NavLink>
             <NavLink to="/login">Sign in</NavLink>
+            <NavLink to="/privacy">Privacy</NavLink>
+            <NavLink to="/login">Staff</NavLink>
           </nav>
           <span>No app needed · Web, WhatsApp or a local steward</span>
         </div>
@@ -190,6 +193,7 @@ export default function App() {
         <Route path="/track/:trackingId" element={<Track />} />
         <Route path="/public" element={<PublicIssues />} />
         <Route path="/chat" element={<Chat />} />
+        <Route path="/privacy" element={<Privacy />} />
         <Route path="/login" element={<Login />} />
         <Route path="/hire" element={<HirePost />} />
         <Route path="/hire/job/:code" element={<HireJob />} />

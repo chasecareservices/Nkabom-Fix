@@ -165,8 +165,8 @@ def test_whatsapp_report_in_twi_end_to_end(client, graph, google):
 
 
 def test_unsupported_message_type_gets_help(client, graph):
-    post_webhook(client, [{"from": PHONE, "id": "img1", "type": "image", "image": {"id": "x"}}])
-    assert "only read text" in graph[-1]["text"]["body"]
+    post_webhook(client, [{"from": PHONE, "id": "aud1", "type": "audio", "audio": {"id": "x"}}])
+    assert "only read text, photos and shared locations" in graph[-1]["text"]["body"]
 
 
 def test_whatsapp_send_failure_is_recorded(client, configure):

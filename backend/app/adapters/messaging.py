@@ -9,14 +9,17 @@ detected from what they write or set with LANG <code> (e.g. LANG ak for Twi, LAN
 """
 import re
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Category, ConversationSession, Ticket, utcnow
+from ..config import settings
+from ..models import Attachment, Category, ConversationSession, Report, Ticket, utcnow
 from ..security import reporter_reference
 from ..services import translation
 from ..services.tickets import NormalizedReport, record_feedback, resident_reopen, submit_report
 
+MAX_PHOTOS = 3
 _COORDS = re.compile(r"^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$")
 
 STATUS_WORDS = {
@@ -69,7 +72,7 @@ def handle_message(db: Session, channel: str, sender: str, text: str) -> str:
         db.commit()
         return translation.from_english(f"Language set to {translation.LANGUAGES[code]}.", code)
     if (session.language is None and session.step in ("start", "category") and text and not text.isdigit()
-            and upper.split()[0] not in ("STATUS", "RATE", "REOPEN", "MENU")):
+            and upper.split()[0] not in ("STATUS", "RATE", "REOPEN", "MENU", "STOP")):
         _, detected = translation.to_english(text)  # e.g. a greeting in Twi
         if detected:
             session.language = detected
@@ -78,9 +81,25 @@ def handle_message(db: Session, channel: str, sender: str, text: str) -> str:
     return translation.from_english(reply, session.language)
 
 
+def stop_updates(db: Session, ref: str) -> int:
+    """The resident asked for no more messages: erase their number from every report they made."""
+    reports = db.scalars(select(Report).where(Report.reporter_reference == ref,
+                                              Report.reporter_contact_encrypted.is_not(None))).all()
+    for r in reports:
+        r.reporter_contact_encrypted = None
+        r.contact_preference = "none"
+    return len(reports)
+
+
 def _respond(db: Session, channel: str, sender: str, text: str, session: ConversationSession) -> str:
     ref = session.sender_reference
     upper = text.upper()
+    if upper in ("STOP", "UNSUBSCRIBE"):
+        stop_updates(db, ref)
+        session.step, session.data = "start", {}
+        db.commit()
+        return ("You will get no more updates from Nkabom Fix, and we have deleted your number from your reports. "
+                "Your reports stay open and will still be fixed. To report again, reply MENU.")
     if upper.startswith("STATUS"):
         tid = upper.replace("STATUS", "", 1).strip()
         t = db.scalar(select(Ticket).where(Ticket.public_tracking_id == tid))
@@ -119,7 +138,7 @@ def _respond(db: Session, channel: str, sender: str, text: str, session: Convers
         cats = _categories(db)
         if not text.isdigit() or not 1 <= int(text) <= len(cats):
             return "Please reply with a number from the list.\n" + _menu(db)
-        session.data = {"category_code": cats[int(text) - 1].code}
+        session.data = {**(session.data or {}), "category_code": cats[int(text) - 1].code}  # keeps early photos
         session.step = "location"
         db.commit()
         return ("Where is the problem? Share your location, send coordinates like 5.6037,-0.1870, "
@@ -134,7 +153,7 @@ def _respond(db: Session, channel: str, sender: str, text: str, session: Convers
             data["location_text"] = text[:300]
         session.data, session.step = data, "description"
         db.commit()
-        return "Briefly describe the problem."
+        return "Briefly describe the problem. You can also send a photo of it."
 
     if session.step == "description":
         data = dict(session.data)
@@ -171,13 +190,67 @@ def _respond(db: Session, channel: str, sender: str, text: str, session: Convers
             session.step, session.data = "category", {}
             db.commit()
             return f"Sorry: {detail}. Let's start again.\n" + _menu(db)
+        for key, ctype in data.get("photos") or []:
+            db.add(Attachment(ticket_id=result.ticket.id, storage_key=key, original_name=f"{channel}-photo",
+                              content_type=ctype, kind="photo", visibility="internal"))
         session.step, session.data = "start", {}
         db.commit()
         tid = result.ticket.public_tracking_id
         if result.attached:
             return f"Thank you. This problem is already reported as {tid}; your report was added as a confirmation."
-        return f"Thank you. Your tracking ID is {tid}. Send STATUS {tid} any time to check progress."
+        tail = " Reply STOP at any time to stop updates." if consent else ""
+        return f"Thank you. Your tracking ID is {tid}. Send STATUS {tid} any time to check progress.{tail}"
 
     session.step = "start"
     db.commit()
     return _menu(db)
+
+
+NEXT_PROMPT = {
+    "category": None,  # filled with the menu
+    "location": "Where is the problem? Share your location, or describe a nearby landmark.",
+    "description": "Now briefly describe the problem.",
+    "consent": "Can we send you updates about this report on this number? Reply 1 for YES, 2 for NO.",
+}
+
+
+def handle_photo(db: Session, channel: str, sender: str, media_id: str, caption: str = "") -> str:
+    """A resident sent a photo. Keep it with the report being written (up to MAX_PHOTOS).
+
+    A photo can come first: it starts a report. A caption sent while we wait for the description is
+    used as the description. Photos are stored now and attached to the ticket when the report is sent.
+    """
+    from ..storage import save_bytes  # storage picks its backend at import time
+    from . import whatsapp
+
+    session = get_session(db, channel, sender)
+    session.last_inbound_at = utcnow()
+    if session.step not in ("category", "location", "description", "consent"):
+        session.step, session.data = "category", {}
+    photos = list((session.data or {}).get("photos") or [])
+    if len(photos) >= MAX_PHOTOS:
+        db.commit()
+        reply = f"You have already sent {MAX_PHOTOS} photos for this report, which is enough."
+        return translation.from_english(reply + " " + (NEXT_PROMPT[session.step] or _menu(db)), session.language)
+
+    data, ctype = whatsapp.download_media(media_id, settings.max_upload_bytes)
+    if data is None:
+        db.commit()
+        reply = ("That photo is too large. Please send a smaller one." if ctype == "too large"
+                 else "We could not receive that photo. Please send it again.")
+        return translation.from_english(reply, session.language)
+    try:
+        key, ctype = save_bytes(data, ctype)
+    except HTTPException:
+        db.commit()
+        return translation.from_english("Please send the photo as a normal picture (JPEG or PNG).", session.language)
+    session.data = {**(session.data or {}), "photos": photos + [[key, ctype]]}
+    db.commit()
+
+    caption = (caption or "").strip()
+    if caption and session.step == "description":
+        # The caption is the description: carry on as if they had typed it.
+        return translation.from_english("Photo received.", session.language) + "\n" + handle_message(
+            db, channel, sender, caption)
+    prompt = NEXT_PROMPT[session.step] or _menu(db)
+    return translation.from_english(f"Photo received. {prompt}", session.language)

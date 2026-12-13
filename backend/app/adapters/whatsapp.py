@@ -32,8 +32,9 @@ SESSION_WINDOW_HOURS = 24
 class Inbound:
     message_id: str
     sender: str  # international digits, e.g. 233244000000
-    kind: str  # text | location | interactive | other
-    text: str = ""
+    kind: str  # text | location | interactive | image | other
+    text: str = ""  # for images: the caption
+    media_id: str | None = None
 
 
 def verify_signature(raw_body: bytes, header: str | None) -> bool:
@@ -49,7 +50,7 @@ def parse_webhook(payload: dict) -> list[Inbound]:
         for change in entry.get("changes") or []:
             value = change.get("value") or {}
             for m in value.get("messages") or []:
-                kind, text = m.get("type", "other"), ""
+                kind, text, media_id = m.get("type", "other"), "", None
                 if kind == "text":
                     text = (m.get("text") or {}).get("body", "")
                 elif kind == "location":
@@ -61,10 +62,14 @@ def parse_webhook(payload: dict) -> list[Inbound]:
                     text = ((reply.get("button_reply") or reply.get("list_reply") or {}).get("id")) or ""
                 elif kind == "button":
                     kind, text = "interactive", (m.get("button") or {}).get("text", "")
+                elif kind == "image" and (m.get("image") or {}).get("id"):
+                    media_id = m["image"]["id"]
+                    text = (m["image"].get("caption") or "")
                 else:
                     kind = "other"
                 if m.get("id") and m.get("from"):
-                    messages.append(Inbound(m["id"], m["from"], kind, text))
+                    messages.append(Inbound(m["id"], m["from"], kind, text,
+                                           media_id if kind == "image" else None))
     return messages
 
 
@@ -108,3 +113,33 @@ def send(to: str, body: str, *, use_template: bool, template_name: str | None = 
         log.warning("WhatsApp send rejected: %s", detail)
         return False, detail
     return True, None
+
+
+def download_media(media_id: str, max_bytes: int) -> tuple[bytes, str] | tuple[None, str]:
+    """Fetch a photo someone sent us. Returns (data, content_type), or (None, error). Never raises.
+
+    The Graph API first gives a short-lived URL for the media ID; that URL needs the same token.
+    """
+    if not settings.whatsapp_enabled:
+        return None, "WhatsApp is not configured"
+    headers = {"Authorization": f"Bearer {settings.whatsapp_token}"}
+    try:
+        with httpx.Client(timeout=20, transport=transport) as c:
+            meta = c.get(f"https://graph.facebook.com/{settings.graph_api_version}/{media_id}", headers=headers)
+            if meta.status_code >= 300:
+                return None, f"media lookup failed (HTTP {meta.status_code})"
+            info = meta.json()
+            url, ctype = info.get("url"), info.get("mime_type") or ""
+            if not url:
+                return None, "media lookup returned no URL"
+            if int(info.get("file_size") or 0) > max_bytes:
+                return None, "too large"
+            r = c.get(url, headers=headers)
+    except (httpx.HTTPError, ValueError) as exc:
+        log.warning("WhatsApp media download failed: %s", type(exc).__name__)
+        return None, f"network error: {type(exc).__name__}"
+    if r.status_code >= 300:
+        return None, f"media download failed (HTTP {r.status_code})"
+    if len(r.content) > max_bytes:
+        return None, "too large"
+    return r.content, r.headers.get("content-type", ctype) or ctype
