@@ -43,7 +43,7 @@ docker compose exec backend python -m app.seed --config-only     # optional star
 
 Then sign in and, under **Settings**:
 
-1. The pilot zone is Greater Accra (set automatically by the database update). Split it into smaller zones under Settings → Zones if needed.
+1. Zones are Greater Accra, Rest of Ghana and Rest of Africa (set automatically by the database updates). A report goes to the smallest zone that contains it. Split them under Settings → Zones if needed.
 2. Set the real organizations, categories and SLA hours agreed with partners.
 3. Mark sensitive categories (hidden from the public page).
 4. Create accounts for the coordinator, verifier, stewards and responders.

@@ -62,14 +62,17 @@ def _validate_polygon(g: dict | None) -> dict | None:
     if g is None:
         return None
     try:
-        assert g.get("type") == "Polygon"
-        ring = g["coordinates"][0]
-        assert len(ring) >= 4 and ring[0] == ring[-1]
-        for lng, lat in ring:
-            assert -180 <= float(lng) <= 180 and -90 <= float(lat) <= 90
+        assert g.get("type") in ("Polygon", "MultiPolygon")
+        polys = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+        assert polys
+        for poly in polys:
+            ring = poly[0]
+            assert len(ring) >= 4 and ring[0] == ring[-1]
+            for lng, lat in ring:
+                assert -180 <= float(lng) <= 180 and -90 <= float(lat) <= 90
     except (AssertionError, KeyError, IndexError, TypeError, ValueError):
         raise ValueError(
-            'Boundary must be a GeoJSON Polygon: {"type":"Polygon","coordinates":[[[lng,lat],...,[first point again]]]}'
+            'Boundary must be a GeoJSON Polygon (or MultiPolygon): {"type":"Polygon","coordinates":[[[lng,lat],...,[first point again]]]}'
         )
     return g
 

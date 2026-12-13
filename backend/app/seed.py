@@ -19,15 +19,32 @@ DEMO_PASSWORD = "pilot123"  # demo only — never use in a real deployment
 # by about 400 m so points on the coast are not missed. Split it into smaller zones later if needed.
 PILOT_ZONE_POLYGON = json.loads((Path(__file__).parent / "data" / "greater_accra.json").read_text())
 GREATER_ACCRA_POPULATION = 5_455_692  # 2021 Population and Housing Census
+# Wider areas, so reports from anywhere in Ghana or Africa are accepted. A point goes to the smallest zone that
+# contains it (services/triage.find_zone). Natural Earth admin-0 (public domain), simplified and slightly widened.
+WIDER_ZONES = [
+    ("Rest of Ghana", "GH", 30_832_019 - GREATER_ACCRA_POPULATION, "ghana.json"),  # 2021 census, minus Greater Accra
+    ("Rest of Africa", "AF", None, "africa.json"),
+]
+
+
+def zone_boundary(filename: str) -> dict:
+    return json.loads((Path(__file__).parent / "data" / filename).read_text())
 
 
 def seed(db: Session, demo_users: bool = True) -> bool:
     """Starter configuration (zone, organizations, categories, SLAs) plus, optionally, demo accounts."""
-    if db.scalar(select(Zone.id).limit(1)):
+    # Already configured? (Migrations may have added the wide zones already, so look at organizations, not zones.)
+    if db.scalar(select(Organization.id).limit(1)):
         return False
 
-    db.add(Zone(name="Greater Accra", code="GA", population_estimate=GREATER_ACCRA_POPULATION,
-                boundary_geometry=PILOT_ZONE_POLYGON))
+    have = set(db.scalars(select(Zone.code)).all())
+    if not have & {"GA", "Z01"}:
+        db.add(Zone(name="Greater Accra", code="GA", population_estimate=GREATER_ACCRA_POPULATION,
+                    boundary_geometry=PILOT_ZONE_POLYGON))
+    for name, code, population, filename in WIDER_ZONES:
+        if code not in have:
+            db.add(Zone(name=name, code=code, population_estimate=population,
+                        boundary_geometry=zone_boundary(filename)))
 
     orgs = {
         "municipal": Organization(name="Municipal Assembly — Works Department", type="municipal"),

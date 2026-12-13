@@ -32,10 +32,18 @@ def haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return 2 * r * math.asin(math.sqrt(a))
 
 
-def point_in_polygon(lat: float, lng: float, geometry: dict | None) -> bool:
-    if not geometry or geometry.get("type") != "Polygon":
-        return False
-    ring = geometry["coordinates"][0]
+def _rings(geometry: dict | None) -> list[list]:
+    """Outer rings of a GeoJSON Polygon or MultiPolygon ([lng, lat] pairs)."""
+    if not geometry:
+        return []
+    if geometry.get("type") == "Polygon":
+        return [geometry["coordinates"][0]]
+    if geometry.get("type") == "MultiPolygon":
+        return [poly[0] for poly in geometry["coordinates"]]
+    return []
+
+
+def _in_ring(lat: float, lng: float, ring: list) -> bool:
     inside = False
     j = len(ring) - 1
     for i in range(len(ring)):
@@ -47,13 +55,25 @@ def point_in_polygon(lat: float, lng: float, geometry: dict | None) -> bool:
     return inside
 
 
+def point_in_polygon(lat: float, lng: float, geometry: dict | None) -> bool:
+    return any(_in_ring(lat, lng, ring) for ring in _rings(geometry))
+
+
+def zone_area(geometry: dict | None) -> float:
+    """Rough size in square degrees, only to compare zones."""
+    total = 0.0
+    for ring in _rings(geometry):
+        total += abs(sum(ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1] for i in range(len(ring)))) / 2
+    return total
+
+
 def find_zone(db: Session, lat: float | None, lng: float | None) -> Zone | None:
+    """The smallest active zone that contains the point: Greater Accra before Rest of Ghana before Rest of Africa."""
+    if lat is None or lng is None:
+        return None
     zones = db.scalars(select(Zone).where(Zone.active.is_(True))).all()
-    if lat is not None and lng is not None:
-        for zone in zones:
-            if point_in_polygon(lat, lng, zone.boundary_geometry):
-                return zone
-    return None
+    matches = [z for z in zones if point_in_polygon(lat, lng, z.boundary_geometry)]
+    return min(matches, key=lambda z: zone_area(z.boundary_geometry), default=None)
 
 
 def public_location(lat: float | None, lng: float | None, location_text: str | None) -> str | None:

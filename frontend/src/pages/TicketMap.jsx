@@ -70,12 +70,15 @@ export default function TicketMap({ tickets }) {
     if (!m || !g) return
     g.clearLayers()
     const bounds = L.latLngBounds([])
+    const zoneBounds = []
     for (const z of zones) {
-      if (z.boundary_geometry?.type !== 'Polygon') continue
-      const ring = z.boundary_geometry.coordinates[0].map(([lng, lat]) => [lat, lng])
-      const poly = L.polygon(ring, { color: '#0f5c4c', weight: 2, fillOpacity: 0.04, interactive: false }).addTo(g)
+      const geo = z.boundary_geometry
+      const rings = geo?.type === 'Polygon' ? [geo.coordinates[0]] : geo?.type === 'MultiPolygon' ? geo.coordinates.map((p) => p[0]) : []
+      if (!rings.length) continue
+      const poly = L.polygon(rings.map((r) => r.map(([lng, lat]) => [lat, lng])),
+        { color: '#0f5c4c', weight: 2, fillOpacity: 0.04, interactive: false }).addTo(g)
       poly.bindTooltip(z.name, { permanent: false })
-      bounds.extend(poly.getBounds())
+      zoneBounds.push(poly.getBounds())
     }
     for (const t of tickets) {
       if (t.latitude == null) continue
@@ -91,6 +94,11 @@ export default function TicketMap({ tickets }) {
         )
         .addTo(g)
       bounds.extend([t.latitude, t.longitude])
+    }
+    // Fit the reports; with none yet, the smallest zone (Greater Accra, not the whole continent).
+    if (!bounds.isValid() && zoneBounds.length) {
+      const area = (b) => (b.getNorth() - b.getSouth()) * (b.getEast() - b.getWest())
+      bounds.extend(zoneBounds.reduce((a, b) => (area(b) < area(a) ? b : a)))
     }
     if (bounds.isValid()) m.fitBounds(bounds.pad(0.1), { maxZoom: 17, animate: false })
   }, [tickets, zones])
