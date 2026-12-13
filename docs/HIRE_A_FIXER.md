@@ -34,6 +34,7 @@ If the customer neither confirms nor reports a problem, the job is completed aut
 | Private property referral | A coordinator can close a public report that is inside a home or compound; the resident is sent a Hire a fixer link with the trade already chosen | Staff report page |
 
 | Find a fixer | Public directory at `/fixers` and profiles at `/fixers/<id>`: first name and last initial, area, trades, badges, ratings and written reviews. Only approved fixers who opted in (sign-up checkbox, or My profile) are listed; never phone numbers. "Get prices" opens a job post for that trade | `/fixers` |
+| Fixer photos | Fixers add a profile picture and up to 8 captioned pictures of past work, plus years of experience and languages (My profile). Customers see them under each price ("See …'s work and profile"), in the directory and on the public profile. Every photo is re-encoded on the server (WebP, shrunk), which drops EXIF data such as the GPS position. Photos are served by an unguessable link, never for a rejected or switched-off fixer; coordinators can take a photo down in Hire admin | `/fixer/profile`, `/hire/admin` |
 
 Not built yet, on purpose: in-app mobile money. That needs a registered business, a Paystack or Hubtel
 account and Data Protection Commission registration first.

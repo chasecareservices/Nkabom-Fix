@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { MapPin, Search, Send, Users } from 'lucide-react'
 import { api } from '../../api.js'
-import { Empty, Loading, PageHead, initials } from '../../components/ui.jsx'
-import { SkillIcon, Stars, TrustBadges, loadSkills } from './common.jsx'
+import { photoUrl } from '../../api.js'
+import { Empty, Loading, PageHead } from '../../components/ui.jsx'
+import { FixerAvatar, FixerFacts, SkillIcon, Stars, TrustBadges, loadSkills } from './common.jsx'
 
 /** Public directory of approved fixers who chose to be listed. No contact details: residents post a job. */
 export default function FindFixers() {
@@ -46,8 +47,12 @@ export default function FindFixers() {
         <ul className="fixer-directory" aria-label="Fixers">
           {fixers.map((f) => (
             <li key={f.id} className="card fixer-tile">
+              {f.work_photos[0] && (
+                <img className="tile-cover" src={photoUrl(f.work_photos[0].token)} width="480" height="270" loading="lazy" decoding="async"
+                  alt={f.work_photos[0].caption ? `Work by ${f.name}: ${f.work_photos[0].caption}` : `Work by ${f.name}`} />
+              )}
               <div className="fixer-card">
-                <span className="avatar" aria-hidden="true">{initials(f.name)}</span>
+                <FixerAvatar fixer={f} />
                 <div className="who">
                   <h2><Link to={`/fixers/${f.id}`}>{f.name}</Link></h2>
                   <div className="small muted">
@@ -57,6 +62,7 @@ export default function FindFixers() {
                 </div>
               </div>
               {f.area && <p className="small" style={{ margin: '0.6rem 0 0' }}><MapPin size={14} style={{ verticalAlign: '-2px' }} aria-hidden="true" /> {f.area}</p>}
+              <FixerFacts fixer={f} />
               <div className="row wrap" style={{ gap: '0.3rem', margin: '0.6rem 0' }} aria-label="Trades">
                 {f.skills.map((s) => <span key={s.code} title={s.name}><SkillIcon code={s.code} small /><span className="sr-only">{s.name}</span></span>)}
               </div>

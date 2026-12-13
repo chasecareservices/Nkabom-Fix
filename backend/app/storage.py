@@ -4,8 +4,10 @@ STORAGE_BACKEND=local keeps files on disk (UPLOAD_DIR); STORAGE_BACKEND=supabase
 Supabase Storage bucket, reached with the service-role key from the backend only. Files are never public:
 staff download them through the API, which checks the role first.
 """
+import io
 import os
 import uuid
+import warnings
 
 import httpx
 from fastapi import HTTPException, UploadFile
@@ -43,6 +45,36 @@ def validate_upload(file: UploadFile) -> tuple[bytes, str]:
     return validate_bytes(file.file.read(settings.max_upload_bytes + 1), file.content_type or "")
 
 
+def clean_image(data: bytes, max_side: int, quality: int = 82) -> bytes:
+    """Re-encode a validated photo as WebP: turned upright, shrunk, and with all metadata dropped.
+
+    Phone photos carry EXIF, often with the GPS position of where they were taken (a fixer's home).
+    Saving the pixels into a new file leaves that behind. Used for pictures shown to the public.
+    """
+    from PIL import Image, ImageOps  # imported here so the rest of the app starts without Pillow
+
+    Image.MAX_IMAGE_PIXELS = 40_000_000
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(data)) as img:
+                img.draft("RGB", (max_side * 2, max_side * 2))  # fast JPEG downscale while decoding
+                img = ImageOps.exif_transpose(img)
+                if img.mode in ("RGBA", "LA", "P"):
+                    img = img.convert("RGBA")
+                    bg = Image.new("RGB", img.size, (255, 255, 255))
+                    bg.paste(img, mask=img.getchannel("A"))
+                    img = bg
+                else:
+                    img = img.convert("RGB")
+                img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+                out = io.BytesIO()
+                img.save(out, "WEBP", quality=quality, method=4)
+                return out.getvalue()
+    except (OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+        raise HTTPException(400, "We could not read that photo. Try another one (JPEG, PNG or WebP).") from None
+
+
 class LocalStorage:
     def put(self, key: str, data: bytes, ctype: str) -> None:
         os.makedirs(settings.upload_dir, exist_ok=True)
@@ -55,6 +87,12 @@ class LocalStorage:
                 return fh.read()
         except FileNotFoundError:
             raise HTTPException(404, "File not found") from None
+
+    def delete(self, key: str) -> None:
+        try:
+            os.remove(self._path(key))
+        except FileNotFoundError:
+            pass
 
     @staticmethod
     def _path(key: str) -> str:
@@ -92,6 +130,14 @@ class SupabaseStorage:
         if r.status_code >= 300:
             raise HTTPException(502, "Could not load the file; please try again")
         return r.content
+
+    def delete(self, key: str) -> None:
+        """Best effort: a file left behind is private and no longer linked from anywhere."""
+        try:
+            with self._client() as c:
+                c.delete(self._url(key))
+        except httpx.HTTPError:
+            pass
 
 
 backend = SupabaseStorage() if settings.storage_backend == "supabase" else LocalStorage()

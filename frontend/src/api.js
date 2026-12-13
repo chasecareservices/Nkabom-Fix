@@ -1,6 +1,9 @@
 const BASE = import.meta.env.VITE_API_BASE || '/api'
 const TOKEN_KEY = 'nkabom_token'
 
+/** Public URL of a fixer's profile or work picture (served without sign-in, cleaned of location data). */
+export const photoUrl = (token) => `${BASE}/hire/photos/${encodeURIComponent(token)}`
+
 export const getToken = () => localStorage.getItem(TOKEN_KEY)
 export const setToken = (t) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY))
 

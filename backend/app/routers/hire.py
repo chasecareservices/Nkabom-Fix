@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .. import storage
 from ..db import get_db
-from ..models import (FixerProfile, JobStatus as J, Role, ServiceJob, ServiceJobPhoto, ServiceQuote, ServiceReview,
+from ..models import (FixerPhoto, FixerProfile, JobStatus as J, Role, ServiceJob, ServiceJobPhoto, ServiceQuote, ServiceReview,
                       User, Zone)
 from ..ratelimit import public_rate_limit
 from ..security import (current_user, decrypt_contact, encrypt_contact, hash_password, mask_contact,
@@ -27,6 +27,7 @@ from ..services.triage import find_zone
 router = APIRouter(prefix="/hire", tags=["hire"])
 COORD = require_roles(Role.coordinator)
 MAX_PHOTOS = 6
+MAX_WORK_PHOTOS = 8
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 
@@ -96,6 +97,8 @@ class FixerUpdateIn(BaseModel):
     momo_number: str | None = Field(default=None, max_length=30)
     momo_network: Literal["mtn", "telecel", "airteltigo"] | None = None
     public_profile: bool | None = None
+    years_experience: int | None = Field(default=None, ge=0, le=60)
+    languages: str | None = Field(default=None, max_length=200)
 
     @field_validator("skills")
     @classmethod
@@ -236,12 +239,34 @@ def _iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
 
 
+def _photos(db: Session, user_id: int, with_ids: bool = False) -> tuple[dict | None, list[dict]]:
+    """The fixer's profile picture and their pictures of past work, oldest work first."""
+    rows = db.scalars(select(FixerPhoto).where(FixerPhoto.user_id == user_id).order_by(FixerPhoto.id)).all()
+
+    def card(p: FixerPhoto) -> dict:
+        out = {"token": p.token, "caption": p.caption}
+        return {**out, "id": p.id} if with_ids else out
+    avatar = next((card(p) for p in reversed(rows) if p.kind == "avatar"), None)
+    return avatar, [card(p) for p in rows if p.kind == "work"]
+
+
+def _about(db: Session, user: User, profile: FixerProfile | None, with_ids: bool = False) -> dict:
+    avatar, work = _photos(db, user.id, with_ids)
+    return {"avatar": avatar, "work_photos": work,
+            "years_experience": profile.years_experience if profile else None,
+            "languages": profile.languages if profile else None}
+
+
 def _fixer_card(db: Session, user: User) -> dict:
     profile = db.scalar(select(FixerProfile).where(FixerProfile.user_id == user.id))
+    stats = svc.fixer_stats(db, user.id)
+    stats.pop("earned", None)  # a fixer's income is their business
     return {"id": user.id, "name": user.name, "area": profile.area_text if profile else None,
-            "skills": profile.skills if profile else [],
+            "skills": profile.skills if profile else [], "bio": profile.bio if profile else None,
+            "public_profile": bool(profile and profile.public_profile),
             "id_verified": bool(profile and profile.id_verified),
-            "references_checked": bool(profile and profile.references_checked), **svc.fixer_stats(db, user.id)}
+            "references_checked": bool(profile and profile.references_checked),
+            **_about(db, user, profile), **stats}
 
 
 def _quote(q: ServiceQuote) -> dict:
@@ -331,7 +356,7 @@ def profile_view(db: Session, user: User, profile: FixerProfile) -> dict:
         if profile.momo_number_encrypted else None,
         "id_type": profile.id_type, "id_last4": profile.id_last4, "review_note": profile.review_note,
         "id_verified": bool(profile.id_verified), "references_checked": bool(profile.references_checked),
-        "public_profile": bool(profile.public_profile),
+        "public_profile": bool(profile.public_profile), **_about(db, user, profile, with_ids=True),
         "created_at": _iso(profile.created_at), **svc.fixer_stats(db, user.id),
     }
 
@@ -423,6 +448,7 @@ def _public_card(db: Session, user: User, profile: FixerProfile, reviews: int) -
         "skills": [{"code": c, "name": svc.SKILLS[c]} for c in (profile.skills or []) if c in svc.SKILLS],
         "id_verified": bool(profile.id_verified), "references_checked": bool(profile.references_checked),
         "jobs_completed": stats["jobs_completed"], "rating": stats["rating"], "ratings": stats["ratings"],
+        **_about(db, user, profile),
         "member_since": profile.created_at.strftime("%B %Y") if profile.created_at else None,
         "reviews": [{"rating": r.rating, "comment": r.comment, "month": r.created_at.strftime("%B %Y")}
                     for r in recent],
@@ -446,6 +472,20 @@ def public_fixer(user_id: int, db: Session = Depends(get_db)):
     if row is None:
         raise HTTPException(404, "This fixer is not listed")
     return _public_card(db, row[1], row[0], 10)
+
+
+@router.get("/photos/{token}")
+def fixer_photo_public(token: str, db: Session = Depends(get_db)):
+    """Fixer profile and work pictures. Re-encoded on upload, so they carry no location data.
+
+    Served by an unguessable token; nothing is served for a fixer who was turned down or whose account is off.
+    """
+    photo = db.scalar(select(FixerPhoto).where(FixerPhoto.token == token))
+    profile = db.scalar(select(FixerProfile).where(FixerProfile.user_id == photo.user_id)) if photo else None
+    if photo is None or profile is None or profile.approval_status == "rejected" or profile.user.status != "active":
+        raise HTTPException(404, "Photo not found")
+    return Response(storage.read_file(photo.storage_key), media_type="image/webp",
+                    headers={"Cache-Control": "public, max-age=3600"})
 
 
 @router.post("/fixers/signup", status_code=201, dependencies=[Depends(public_rate_limit)])
@@ -585,8 +625,47 @@ def update_profile(body: FixerUpdateIn, db: Session = Depends(get_db), user: Use
         profile.momo_network = body.momo_network
     if body.public_profile is not None:
         profile.public_profile = body.public_profile
+    profile.years_experience = body.years_experience
+    profile.languages = (body.languages or "").strip() or None
     db.commit()
     return profile_view(db, user, profile)
+
+
+def _remove_photo(db: Session, photo: FixerPhoto) -> None:
+    storage.backend.delete(photo.storage_key)
+    db.delete(photo)
+
+
+@router.post("/fixer/me/photos", status_code=201)
+def add_my_photo(kind: Literal["avatar", "work"] = Form(...), caption: str | None = Form(default=None, max_length=200),
+                 file: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(fixer_only)):
+    profile = svc.profile_for(db, user)
+    existing = db.scalars(select(FixerPhoto).where(FixerPhoto.user_id == user.id, FixerPhoto.kind == kind)).all()
+    if kind == "work" and len(existing) >= MAX_WORK_PHOTOS:
+        raise HTTPException(400, f"You can show up to {MAX_WORK_PHOTOS} work photos. Remove one to add another.")
+    data, ctype = storage.validate_upload(file)
+    if ctype not in IMAGE_TYPES:
+        raise HTTPException(400, "Please upload a photo (JPEG, PNG or WebP)")
+    data = storage.clean_image(data, 600 if kind == "avatar" else 1400)
+    key = f"fixer-{svc.secrets.token_hex(16)}.webp"
+    storage.backend.put(key, data, "image/webp")
+    if kind == "avatar":  # one profile picture: the new one replaces the old
+        for old in existing:
+            _remove_photo(db, old)
+    db.add(FixerPhoto(user_id=user.id, kind=kind, storage_key=key, token=svc.secrets.token_urlsafe(24),
+                      caption=(caption or "").strip() or None if kind == "work" else None))
+    db.commit()
+    return profile_view(db, user, profile)
+
+
+@router.delete("/fixer/me/photos/{photo_id}")
+def delete_my_photo(photo_id: int, db: Session = Depends(get_db), user: User = Depends(fixer_only)):
+    photo = db.get(FixerPhoto, photo_id)
+    if photo is None or photo.user_id != user.id:
+        raise HTTPException(404, "Photo not found")
+    _remove_photo(db, photo)
+    db.commit()
+    return profile_view(db, user, svc.profile_for(db, user))
 
 
 @router.get("/fixer/jobs/open")
@@ -718,6 +797,19 @@ def fixer_badges(user_id: int, body: BadgesIn, db: Session = Depends(get_db), us
     svc.set_badges(db, profile, id_verified=body.id_verified, references_checked=body.references_checked, actor=user)
     audit(db, user, "fixer_badges", "user", user_id,
           f"ID checked: {body.id_verified}; references checked: {body.references_checked}")
+    db.commit()
+    return profile_view(db, profile.user, profile)
+
+
+@router.delete("/admin/fixers/{user_id}/photos/{photo_id}")
+def remove_fixer_photo(user_id: int, photo_id: int, db: Session = Depends(get_db), user: User = Depends(COORD)):
+    """Take down a picture that is not suitable (not their work, a face that is not theirs, contact details...)."""
+    photo = db.get(FixerPhoto, photo_id)
+    profile = db.scalar(select(FixerProfile).where(FixerProfile.user_id == user_id))
+    if photo is None or profile is None or photo.user_id != user_id:
+        raise HTTPException(404, "Photo not found")
+    _remove_photo(db, photo)
+    audit(db, user, "fixer_photo_removed", "user", user_id, photo.kind)
     db.commit()
     return profile_view(db, profile.user, profile)
 

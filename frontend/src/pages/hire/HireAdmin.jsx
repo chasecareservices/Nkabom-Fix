@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Ban, Check, HandCoins, Pause, Play, Scale } from 'lucide-react'
-import { api } from '../../api.js'
+import { api, photoUrl } from '../../api.js'
 import { cedis, fmtDate } from '../../labels.js'
 import { Empty, Loading, PageHead } from '../../components/ui.jsx'
-import { JobHistory, JobStatusPill, PhotoGrid, SkillIcon, Stars } from './common.jsx'
+import { FixerAvatar, JobHistory, JobStatusPill, PhotoGrid, SkillIcon, Stars } from './common.jsx'
 
 function Fixers({ status }) {
   const [rows, setRows] = useState(null)
@@ -24,6 +24,10 @@ function Fixers({ status }) {
       load()
     } catch (e) { setError(e.message) }
   }
+  const takeDown = async (f, p) => {
+    if (!window.confirm(`Take this photo down from ${f.name}'s profile?`)) return
+    try { await api(`/hire/admin/fixers/${f.id}/photos/${p.id}`, { method: 'DELETE' }); load() } catch (e) { setError(e.message) }
+  }
   if (!rows) return <Loading />
   if (!rows.length) return <div className="card"><Empty title={status === 'pending' ? 'No sign-ups waiting' : 'No fixers yet'}>Fixers sign up at /fixers/join.</Empty></div>
   return (
@@ -34,7 +38,22 @@ function Fixers({ status }) {
         <tbody>
           {rows.map((f) => (
             <tr key={f.id}>
-              <td data-label=""><strong>{f.name}</strong><div className="small muted" translate="no">{f.phone}</div>{f.area_text && <div className="small muted">{f.area_text}</div>}</td>
+              <td data-label="">
+                <div className="row" style={{ margin: 0, gap: '0.5rem', alignItems: 'flex-start' }}>
+                  <FixerAvatar fixer={f} />
+                  <div><strong>{f.name}</strong><div className="small muted" translate="no">{f.phone}</div>{f.area_text && <div className="small muted">{f.area_text}</div>}</div>
+                </div>
+                {(f.avatar || f.work_photos.length > 0) && (
+                  <ul className="admin-photos" aria-label={`Photos from ${f.name}`}>
+                    {[f.avatar && { ...f.avatar, label: 'Profile picture' }, ...f.work_photos].filter(Boolean).map((p) => (
+                      <li key={p.id}>
+                        <a href={photoUrl(p.token)} target="_blank" rel="noreferrer"><img src={photoUrl(p.token)} alt={p.label || p.caption || 'Work photo'} width="56" height="56" loading="lazy" /></a>
+                        <button type="button" className="small link-button" onClick={() => takeDown(f, p)}>Take down</button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </td>
               <td data-label="Skills"><div className="row wrap" style={{ margin: 0, gap: '0.25rem' }}>{f.skills.map((s) => <SkillIcon key={s} code={s} small />)}</div></td>
               <td data-label="Checks" className="small">{f.id_type ? `${f.id_type.replace('_', ' ')} …${f.id_last4 || ''}` : <span className="muted">No ID given</span>}
                 <div className="muted">{f.momo_number ? `${f.momo_network || 'MoMo'} ${f.momo_number}` : 'No MoMo'}</div>

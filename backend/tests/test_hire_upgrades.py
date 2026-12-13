@@ -165,3 +165,76 @@ def test_public_fixer_directory(client):
     client.post(f"/api/hire/admin/fixers/{kwame_id}/review", json={"decision": "paused", "note": "x"}, headers=coord)
     assert client.get(f"/api/hire/fixers/{kwame_id}").status_code == 404
     assert fixer_login(client)  # still signs in, just not listed
+
+
+def _jpeg_with_gps(size=(2400, 1600)) -> bytes:
+    import io
+
+    from PIL import Image
+    img = Image.new("RGB", size, (200, 120, 40))
+    exif = Image.Exif()
+    exif[0x8825] = {1: "N", 2: (5.0, 33.0, 36.0), 3: "W", 4: (0.0, 12.0, 0.0)}  # GPS: a home in Accra
+    exif[0x010F] = "PhoneMaker"
+    out = io.BytesIO()
+    img.save(out, "JPEG", exif=exif)
+    return out.getvalue()
+
+
+def test_fixer_photos_are_cleaned_and_shown(client):
+    import io
+
+    from PIL import Image
+    coord = login(client, "coordinator")
+    kwame = approved_fixer(client, coord)
+    raw = _jpeg_with_gps()
+    assert b"PhoneMaker" in raw
+
+    r = client.post("/api/hire/fixer/me/photos", headers=kwame, data={"kind": "avatar"},
+                    files={"file": ("me.jpg", raw, "image/jpeg")})
+    assert r.status_code == 201, r.text
+    avatar = r.json()["avatar"]
+    pic = client.get(f"/api/hire/photos/{avatar['token']}")
+    assert pic.status_code == 200 and pic.headers["content-type"] == "image/webp"
+    img = Image.open(io.BytesIO(pic.content))
+    assert max(img.size) == 600 and not img.getexif()  # shrunk, and no location or phone details
+    assert b"PhoneMaker" not in pic.content
+
+    # A new profile picture replaces the old one.
+    r = client.post("/api/hire/fixer/me/photos", headers=kwame, data={"kind": "avatar"},
+                    files={"file": ("me2.jpg", raw, "image/jpeg")})
+    assert r.json()["avatar"]["token"] != avatar["token"]
+    assert client.get(f"/api/hire/photos/{avatar['token']}").status_code == 404
+
+    r = client.post("/api/hire/fixer/me/photos", headers=kwame, data={"kind": "work", "caption": "New kitchen pipes"},
+                    files={"file": ("w.jpg", raw, "image/jpeg")})
+    work = r.json()["work_photos"]
+    assert [w["caption"] for w in work] == ["New kitchen pipes"]
+    bad = client.post("/api/hire/fixer/me/photos", headers=kwame, data={"kind": "work"},
+                      files={"file": ("x.jpg", b"\xff\xd8\xffnot really a photo", "image/jpeg")})
+    assert bad.status_code == 400
+
+    # Profile details, and customers see the picture and work on each price.
+    me = client.get("/api/hire/fixer/me", headers=kwame).json()
+    r = client.put("/api/hire/fixer/me", headers=kwame, json={
+        "skills": me["skills"], "years_experience": 12, "languages": "English, Twi, Ga"})
+    assert r.json()["years_experience"] == 12
+    code, key = post_job(client)
+    job_id = client.get("/api/hire/fixer/jobs/open", headers=kwame).json()[0]["id"]
+    client.post(f"/api/hire/fixer/jobs/{job_id}/quote", headers=kwame,
+                json={"labour_amount": 100, "available_text": "Today"})
+    fixer = client.get(f"/api/hire/jobs/{code}", headers=key).json()["quotes"][0]["fixer"]
+    assert fixer["avatar"] and fixer["work_photos"][0]["caption"] == "New kitchen pipes"
+    assert fixer["languages"] == "English, Twi, Ga" and "earned" not in fixer
+    assert "id" not in fixer["work_photos"][0]
+
+    # Fixers remove their own photos only; coordinators can take one down.
+    yaw = approved_fixer(client, coord, "0243334444", "Yaw Fixit")
+    assert client.delete(f"/api/hire/fixer/me/photos/{work[0]['id']}", headers=yaw).status_code == 404
+    r = client.delete(f"/api/hire/admin/fixers/{me['id']}/photos/{work[0]['id']}", headers=coord)
+    assert r.status_code == 200 and r.json()["work_photos"] == []
+    assert client.get(f"/api/hire/photos/{work[0]['token']}").status_code == 404
+
+    # A fixer who is turned down has nothing served.
+    token = client.get("/api/hire/fixer/me", headers=kwame).json()["avatar"]["token"]
+    client.post(f"/api/hire/admin/fixers/{me['id']}/review", json={"decision": "rejected", "note": "x"}, headers=coord)
+    assert client.get(f"/api/hire/photos/{token}").status_code == 404

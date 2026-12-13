@@ -358,6 +358,8 @@ class FixerProfile(Base):
     references_checked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
     # Listed on the public "Find a fixer" page (first name, last initial, area, skills, ratings; never contact details).
     public_profile: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
+    years_experience: Mapped[int | None] = mapped_column(Integer)
+    languages: Mapped[str | None] = mapped_column(String(200))  # e.g. "English, Twi, Ga"
     # pending -> approved | rejected; approved <-> paused
     approval_status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
@@ -366,6 +368,21 @@ class FixerProfile(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     user: Mapped[User] = relationship(foreign_keys=[user_id])
+
+
+class FixerPhoto(Base):
+    """A fixer's profile picture ('avatar') or a picture of past work ('work').
+
+    Re-encoded on upload (no EXIF/GPS) and served by an unguessable token, only while the fixer is approved.
+    """
+    __tablename__ = "fixer_photos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # avatar | work
+    storage_key: Mapped[str] = mapped_column(String(200))
+    token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    caption: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class ServiceJob(Base):

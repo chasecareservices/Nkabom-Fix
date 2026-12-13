@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  BadgeCheck, BrickWall, Bug, CheckCircle2, Droplets, Flame, Hammer, House, IdCard, ImageOff, PaintRoller, Plug,
+  BadgeCheck, BrickWall, Bug, CheckCircle2, ChevronLeft, ChevronRight, Clock, Languages, X, Droplets, Flame, Hammer, House, IdCard, ImageOff, PaintRoller, Plug,
   ShieldCheck, Snowflake, Sparkles, Star, SunMedium, Toilet, Wrench, Zap,
 } from 'lucide-react'
-import { api } from '../../api.js'
+import { api, photoUrl } from '../../api.js'
 import { JOB_STATUS, fmtDate } from '../../labels.js'
 import { initials } from '../../components/ui.jsx'
 
@@ -34,10 +34,95 @@ export function Stars({ value, count }) {
   )
 }
 
+/** Profile picture, or initials when there is none. The name is always written next to it, so alt is empty. */
+export function FixerAvatar({ fixer, big = false }) {
+  const [failed, setFailed] = useState(false)
+  const cls = `avatar ${big ? 'big' : ''}`
+  if (fixer.avatar && !failed) {
+    return <img className={`${cls} photo`} src={photoUrl(fixer.avatar.token)} alt="" width={big ? 96 : 48} height={big ? 96 : 48}
+      loading="lazy" decoding="async" onError={() => setFailed(true)} />
+  }
+  return <span className={cls} aria-hidden="true">{initials(fixer.name)}</span>
+}
+
+/** "12 years' experience · Speaks English, Twi" */
+export function FixerFacts({ fixer }) {
+  const years = fixer.years_experience
+  if (years == null && !fixer.languages) return null
+  return (
+    <p className="fixer-facts small">
+      {years != null && <span><Clock size={14} aria-hidden="true" /> {years === 0 ? 'Less than a year' : `${years} year${years === 1 ? '' : 's'}`} experience</span>}
+      {fixer.languages && <span><Languages size={14} aria-hidden="true" /> Speaks {fixer.languages}</span>}
+    </p>
+  )
+}
+
+/** Pictures of past work, with a full-size viewer (keyboard: arrows to move, Escape to close). */
+export function WorkGallery({ photos, name, limit }) {
+  const [open, setOpen] = useState(null)
+  const dialog = useRef(null)
+  useEffect(() => {
+    const d = dialog.current
+    if (!d) return
+    if (open != null && !d.open) d.showModal()
+    if (open == null && d.open) d.close()
+  }, [open])
+  if (!photos?.length) return null
+  const shown = limit ? photos.slice(0, limit) : photos
+  const move = (step) => setOpen((i) => (i + step + photos.length) % photos.length)
+  const cur = open != null ? photos[open] : null
+  return (
+    <>
+      <ul className="work-gallery" aria-label={`Pictures of ${name}’s work`}>
+        {shown.map((p, i) => (
+          <li key={p.token}>
+            <button type="button" className="work-thumb" onClick={() => setOpen(i)} aria-label={`Open picture ${i + 1} of ${photos.length}${p.caption ? `: ${p.caption}` : ''}`}>
+              <img src={photoUrl(p.token)} alt="" loading="lazy" decoding="async" width="320" height="240" />
+            </button>
+            {p.caption && <span className="small">{p.caption}</span>}
+          </li>
+        ))}
+        {limit && photos.length > limit && <li className="more small muted">+{photos.length - limit} more</li>}
+      </ul>
+      <dialog ref={dialog} className="lightbox" aria-label={`${name}’s work`} onClose={() => setOpen(null)}
+        onKeyDown={(e) => { if (e.key === 'ArrowRight') move(1); if (e.key === 'ArrowLeft') move(-1) }}
+        onClick={(e) => { if (e.target === dialog.current) setOpen(null) }}>
+        {cur && (
+          <figure>
+            <img src={photoUrl(cur.token)} alt={cur.caption || `Work by ${name}`} />
+            <figcaption>{cur.caption || `Work by ${name}`} <span className="muted">({open + 1} of {photos.length})</span></figcaption>
+          </figure>
+        )}
+        <div className="lightbox-bar">
+          {photos.length > 1 && <button type="button" onClick={() => move(-1)} aria-label="Previous picture"><ChevronLeft size={20} /></button>}
+          {photos.length > 1 && <button type="button" onClick={() => move(1)} aria-label="Next picture"><ChevronRight size={20} /></button>}
+          <button type="button" onClick={() => setOpen(null)} aria-label="Close"><X size={20} /> Close</button>
+        </div>
+      </dialog>
+    </>
+  )
+}
+
+/** Shown under a price: the fixer's picture, work and details, so customers can judge before choosing. */
+export function FixerMore({ fixer }) {
+  const first = fixer.name.split(' ')[0]
+  const has = fixer.work_photos?.length || fixer.bio || fixer.years_experience != null || fixer.languages
+  if (!has) return null
+  return (
+    <details className="fixer-more">
+      <summary>See {first}’s work and profile{fixer.work_photos?.length ? ` (${fixer.work_photos.length} photo${fixer.work_photos.length === 1 ? '' : 's'})` : ''}</summary>
+      <FixerFacts fixer={fixer} />
+      {fixer.bio && <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{fixer.bio}</p>}
+      <WorkGallery photos={fixer.work_photos} name={first} />
+      {fixer.public_profile && <p className="small"><a href={`/fixers/${fixer.id}`} target="_blank" rel="noreferrer">Open {first}’s full profile and reviews</a></p>}
+    </details>
+  )
+}
+
 export function FixerCard({ fixer, children }) {
   return (
     <div className="fixer-card">
-      <span className="avatar" aria-hidden="true">{initials(fixer.name)}</span>
+      <FixerAvatar fixer={fixer} />
       <div className="who">
         <strong>{fixer.name}</strong>
         <div className="small muted">

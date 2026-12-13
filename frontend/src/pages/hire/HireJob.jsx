@@ -6,7 +6,7 @@ import { cedis, fmtDate } from '../../labels.js'
 import { Loading } from '../../components/ui.jsx'
 import { jobKeyStore } from './jobKeys.js'
 import {
-  ContactButtons, FixerCard, IntakeAnswers, JobHistory, JobStatusPill, JobSteps, PhotoGrid, PriceBreakdown, RatingPicker, SkillIcon,
+  ContactButtons, FixerCard, FixerMore, IntakeAnswers, JobHistory, JobStatusPill, JobSteps, PhotoGrid, PriceBreakdown, RatingPicker, SkillIcon,
 } from './common.jsx'
 
 const EXPLAIN = {
@@ -114,6 +114,7 @@ export default function HireJob() {
           <div className="subform">
             <h3>Your fixer</h3>
             <FixerCard fixer={job.fixer}><strong className="price">{cedis(job.amount)}</strong></FixerCard>
+            <FixerMore fixer={job.fixer} />
             {accepted && <PriceBreakdown quote={accepted} inspection={inspection} />}
             {job.variations.filter((v) => v.status === 'approved').map((v) => (
               <p key={v.id} className="small" style={{ margin: '0.25rem 0' }}>+ {cedis(v.amount)} extra you approved: {v.reason}</p>
@@ -159,6 +160,7 @@ export default function HireJob() {
                 {pending.map((q) => (
                   <div key={q.id} className="quote">
                     <FixerCard fixer={q.fixer}><strong className="price">{cedis(q.amount)}</strong></FixerCard>
+                    <FixerMore fixer={q.fixer} />
                     <PriceBreakdown quote={q} inspection={inspection} />
                     <div className="small" style={{ margin: '0.5rem 0' }}><strong>When:</strong> {q.available_text}
                       {q.message && <><br /><span className="muted">“{q.message}”</span></>}</div>

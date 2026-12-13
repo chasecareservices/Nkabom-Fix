@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, CalendarDays, MapPin, Send, ShieldCheck } from 'lucide-react'
 import { api } from '../../api.js'
-import { Loading, initials } from '../../components/ui.jsx'
-import { SkillIcon, Stars, TrustBadges } from './common.jsx'
+import { Loading } from '../../components/ui.jsx'
+import { FixerAvatar, FixerFacts, SkillIcon, Stars, TrustBadges, WorkGallery } from './common.jsx'
 
 export default function FixerPublic() {
   const { id } = useParams()
@@ -26,7 +26,7 @@ export default function FixerPublic() {
       <Link to="/fixers" className="back"><ArrowLeft size={16} /> All fixers</Link>
       <div className="card">
         <div className="fixer-card">
-          <span className="avatar big" aria-hidden="true">{initials(f.name)}</span>
+          <FixerAvatar fixer={f} big />
           <div className="who">
             <h1 style={{ margin: 0, fontSize: '1.5rem' }}>{f.name}</h1>
             <div className="small muted"><Stars value={f.rating} count={f.ratings} /> · {f.jobs_completed} job{f.jobs_completed === 1 ? '' : 's'} done on Nkabom Fix</div>
@@ -37,7 +37,15 @@ export default function FixerPublic() {
           {f.area && <><dt><MapPin size={14} aria-hidden="true" /> Works in</dt><dd>{f.area}</dd></>}
           {f.member_since && <><dt><CalendarDays size={14} aria-hidden="true" /> Joined</dt><dd>{f.member_since}</dd></>}
         </dl>
+        <FixerFacts fixer={f} />
         {f.bio && <p style={{ whiteSpace: 'pre-wrap' }}>{f.bio}</p>}
+
+        {f.work_photos.length > 0 && (
+          <div className="subform">
+            <h2 className="h3">{first}’s work</h2>
+            <WorkGallery photos={f.work_photos} name={first} />
+          </div>
+        )}
 
         <div className="subform">
           <h2 className="h3">Trades</h2>
