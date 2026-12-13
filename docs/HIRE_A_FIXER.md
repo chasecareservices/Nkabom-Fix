@@ -1,0 +1,59 @@
+# Hire a fixer (paid private jobs)
+
+Residents can hire approved local tradespeople for jobs at their own home, shop or compound and pay them directly.
+**Public problems stay free.** A burst public pipe, a dark streetlight or a blocked public drain is still reported at
+`/report` and handled by the Assembly or the utility through tickets.
+
+## How it works
+
+| Step | Who | Where |
+|---|---|---|
+| 1. Sign up with skills, work area, ID type and last 4 characters, and a mobile money number | Fixer | `/fixers/join` |
+| 2. Approve, pause or reject. **Fixers can't sign in or see jobs until approved.** | Coordinator | Staff → **Fixers & paid jobs** |
+| 3. Post a job: type of work, details, area, optional photo and exact location, name and phone | Resident | `/hire` |
+| 4. Matching fixers get a WhatsApp alert and send a price and time | Fixer | `/fixer/jobs` |
+| 5. Compare prices, ratings and jobs done, then choose one | Resident | private job link |
+| 6. Start → before photo → after photo → **Mark as done** (an after photo is required) | Fixer | job page |
+| 7. Confirm, rate 1–5 and tick "I have paid". Or **Report a problem**, which a coordinator settles. | Resident | private job link |
+| 8. Rate the customer | Fixer | job page |
+
+If the customer neither confirms nor reports a problem, the job is completed automatically
+`HIRE_AUTO_CONFIRM_HOURS` (default 48) after the fixer marks it done. This runs with the scheduled SLA check.
+
+## Privacy and safety
+
+- **Residents don't need an account.** Posting a job returns a secret key in the link (`/hire/job/HF-XXXXXX#k=…`).
+  - The key sits after `#`, so browsers never send it to the server or write it to logs.
+  - Only a hash of the key is stored.
+  - The link is sent to the resident's phone and remembered on the device they posted from.
+- **Fixers who haven't been chosen** see the job's area, description and problem photos. They never see the customer's name, phone or exact location.
+- **Phone numbers and exact location** are shared both ways only once the customer accepts a price, and only while the job is under way.
+- **Coordinators** see customer phone numbers masked.
+- **Fixer accounts** are a separate role (`fixer`). They can't open tickets, resident reports or any staff page.
+- **Personal data:**
+  - Mobile money numbers and customer phones are encrypted, like resident contacts.
+  - Only the last 4 characters of an ID are stored.
+- **Audit log:** sign-ups, approvals, pauses and dispute settlements are recorded.
+
+## Money
+
+- **Stage 1 (built):** the customer pays the fixer in **cash**, and the app records it ("paid cash", or "cash unconfirmed"
+  when the job was auto-confirmed or settled).
+- **Platform fee:** `HIRE_PLATFORM_FEE_PERCENT` (default `0`) is calculated on the agreed price and shown to the fixer.
+  In Stage 1 it's a record only, because cash goes straight to the fixer.
+- **Stage 2 (to do):** mobile money held until the customer confirms, then paid out to the fixer's wallet minus the
+  fee, through a licensed payment company such as Paystack or Hubtel.
+  - The job already has `payment_method`, `payment_status` (`held`, `released`, `refunded`) and `payment_reference`
+    fields, and fixers already give a MoMo number and network.
+  - Before going live you need a registered business and a merchant account. Check with the payment company whether
+    holding funds this way needs any Bank of Ghana approval.
+
+## Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `HIRE_PLATFORM_FEE_PERCENT` | `0` | Percentage of each agreed price kept by the platform |
+| `HIRE_AUTO_CONFIRM_HOURS` | `48` | Hours after "done" before a silent customer's job is completed |
+
+Messages to residents and fixers go through the same outbox as ticket updates (Staff → Messages). They use WhatsApp
+when it is configured, with the approved `ticket_update` and `staff_alert` templates outside the 24-hour window.

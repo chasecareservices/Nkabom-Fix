@@ -24,6 +24,8 @@ class Role(StrEnum):
     responder = "responder"
     verifier = "verifier"
     oversight = "oversight"
+    # Independent tradesperson in the paid "Hire a fixer" lane. Never sees the ticket queue.
+    fixer = "fixer"
 
 
 class TicketStatus(StrEnum):
@@ -324,3 +326,138 @@ class ProcessedMessage(Base):
     message_id: Mapped[str] = mapped_column(String(200))
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (UniqueConstraint("provider", "message_id"),)
+
+
+# --- Hire a fixer: paid private jobs (homes, shops, compounds). Public problems stay free (tickets). ---
+
+class JobStatus(StrEnum):
+    open = "open"  # posted, collecting prices
+    assigned = "assigned"  # customer accepted a price
+    in_progress = "in_progress"
+    done = "done"  # fixer says it is finished; waiting for the customer to confirm
+    completed = "completed"
+    disputed = "disputed"
+    cancelled = "cancelled"
+
+
+class FixerProfile(Base):
+    __tablename__ = "fixer_profiles"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+    skills: Mapped[list] = mapped_column(JSON, default=list)  # skill codes, see services/hire.py SKILLS
+    zone_ids: Mapped[list] = mapped_column(JSON, default=list)  # empty = any zone
+    area_text: Mapped[str | None] = mapped_column(String(200))
+    bio: Mapped[str | None] = mapped_column(Text)
+    # Mobile money wallet for payouts (Stage 2). Encrypted like resident contacts.
+    momo_number_encrypted: Mapped[str | None] = mapped_column(Text)
+    momo_network: Mapped[str | None] = mapped_column(String(20))  # mtn | telecel | airteltigo
+    id_type: Mapped[str | None] = mapped_column(String(30))  # ghana_card | voter_id | passport | trade_cert
+    id_last4: Mapped[str | None] = mapped_column(String(4))  # never the full number
+    # pending -> approved | rejected; approved <-> paused
+    approval_status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
+
+
+class ServiceJob(Base):
+    __tablename__ = "service_jobs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    skill: Mapped[str] = mapped_column(String(30), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text)
+    location_text: Mapped[str] = mapped_column(String(300))
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id"))
+    preferred_time: Mapped[str | None] = mapped_column(String(120))
+    budget_hint: Mapped[float | None] = mapped_column(Float)
+    customer_name: Mapped[str] = mapped_column(String(120))
+    customer_contact_encrypted: Mapped[str] = mapped_column(Text)
+    customer_contact_preference: Mapped[str] = mapped_column(String(20), default="whatsapp")  # whatsapp | sms
+    # The customer manages the job through a secret link; only its hash is stored.
+    manage_token_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default=JobStatus.open, index=True)
+    accepted_quote_id: Mapped[int | None] = mapped_column(Integer)  # service_quotes.id (no FK: tables refer to each other)
+    fixer_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    amount: Mapped[float | None] = mapped_column(Float)  # agreed price, GHS
+    platform_fee: Mapped[float | None] = mapped_column(Float)
+    payment_method: Mapped[str | None] = mapped_column(String(20))  # cash (Stage 1) | mobile_money (Stage 2)
+    # unpaid | paid_cash | cash_unconfirmed | held | released | refunded
+    payment_status: Mapped[str] = mapped_column(String(20), default="unpaid")
+    payment_reference: Mapped[str | None] = mapped_column(String(100))
+    assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    fixer: Mapped[User | None] = relationship(foreign_keys=[fixer_user_id])
+    quotes: Mapped[list["ServiceQuote"]] = relationship(
+        back_populates="job", foreign_keys="ServiceQuote.job_id", order_by="ServiceQuote.amount")
+    events: Mapped[list["ServiceJobEvent"]] = relationship(back_populates="job", order_by="ServiceJobEvent.id")
+    photos: Mapped[list["ServiceJobPhoto"]] = relationship(back_populates="job", order_by="ServiceJobPhoto.id")
+    reviews: Mapped[list["ServiceReview"]] = relationship(back_populates="job")
+
+
+class ServiceQuote(Base):
+    __tablename__ = "service_quotes"
+    __table_args__ = (UniqueConstraint("job_id", "fixer_user_id", name="uq_quote_job_fixer"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("service_jobs.id"), index=True)
+    fixer_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    amount: Mapped[float] = mapped_column(Float)
+    available_text: Mapped[str] = mapped_column(String(120))  # "Today 3pm"
+    message: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | accepted | declined | withdrawn
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    job: Mapped[ServiceJob] = relationship(back_populates="quotes", foreign_keys=[job_id])
+    fixer: Mapped[User] = relationship()
+
+
+class ServiceJobEvent(Base):
+    __tablename__ = "service_job_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("service_jobs.id"), index=True)
+    actor_kind: Mapped[str] = mapped_column(String(20))  # customer | fixer | staff | system
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    event_type: Mapped[str] = mapped_column(String(40))
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    job: Mapped[ServiceJob] = relationship(back_populates="events")
+
+
+class ServiceJobPhoto(Base):
+    __tablename__ = "service_job_photos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("service_jobs.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # problem | before | after
+    storage_key: Mapped[str] = mapped_column(String(300))
+    content_type: Mapped[str] = mapped_column(String(100))
+    uploaded_by_kind: Mapped[str] = mapped_column(String(20))  # customer | fixer
+    uploaded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    job: Mapped[ServiceJob] = relationship(back_populates="photos")
+
+
+class ServiceReview(Base):
+    """Ratings both ways: the customer rates the fixer, the fixer rates the customer."""
+
+    __tablename__ = "service_reviews"
+    __table_args__ = (UniqueConstraint("job_id", "direction", name="uq_review_job_direction"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("service_jobs.id"), index=True)
+    direction: Mapped[str] = mapped_column(String(20))  # customer_to_fixer | fixer_to_customer
+    fixer_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    rating: Mapped[int] = mapped_column(Integer)  # 1..5
+    comment: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    job: Mapped[ServiceJob] = relationship(back_populates="reviews")

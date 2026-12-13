@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ArrowRight, BadgeCheck, ClipboardPen, Globe2, MessageCircle, Search, Smartphone, UserRoundCheck, Wrench,
+  ArrowRight, BadgeCheck, ClipboardPen, Globe2, HandCoins, MessageCircle, Search, Smartphone, UserPlus, UserRoundCheck, Wrench,
 } from 'lucide-react'
 import { api } from '../api.js'
 import { CategoryIcon } from '../components/ui.jsx'
@@ -115,6 +115,21 @@ export default function Home() {
       </section>
 
       <LiveStats />
+
+      <section className="hire-band" aria-label="Hire a fixer">
+        <div className="card">
+          <span className="icon-chip gold"><HandCoins size={20} /></span>
+          <h3>Need a job done at home?</h3>
+          <p>Leaking tap, faulty socket, broken door? Post it, compare prices from approved local fixers, and pay when you’re happy.</p>
+          <Link to="/hire" className="button primary">Hire a fixer <ArrowRight size={17} /></Link>
+        </div>
+        <div className="card">
+          <span className="icon-chip clay"><UserPlus size={20} /></span>
+          <h3>Plumber, electrician, mason or carpenter?</h3>
+          <p>Join as a fixer. Get paid jobs from your neighbourhood on WhatsApp and build your name with good ratings.</p>
+          <Link to="/fixers/join" className="button">Earn as a fixer <ArrowRight size={17} /></Link>
+        </div>
+      </section>
 
       <section className="cta-band">
         <div>

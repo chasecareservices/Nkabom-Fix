@@ -11,8 +11,8 @@ function errorMessage(body, status) {
   return `Request failed (${status})`
 }
 
-export async function api(path, { method = 'GET', body, form, raw } = {}) {
-  const headers = {}
+export async function api(path, { method = 'GET', body, form, raw, headers: extra } = {}) {
+  const headers = { ...extra }
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
   let payload

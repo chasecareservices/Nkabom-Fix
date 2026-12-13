@@ -42,6 +42,8 @@ services:
       CORS_ORIGINS: ${PUBLIC_URL:-http://localhost:8080}
       PUBLIC_URL: ${PUBLIC_URL:-}
       PILOT_OPERATING_COST: ${PILOT_OPERATING_COST:-}
+      HIRE_PLATFORM_FEE_PERCENT: ${HIRE_PLATFORM_FEE_PERCENT:-0}
+      HIRE_AUTO_CONFIRM_HOURS: ${HIRE_AUTO_CONFIRM_HOURS:-48}
     volumes:
       - uploads:/data/uploads
 

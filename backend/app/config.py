@@ -49,6 +49,10 @@ class Settings:
     pilot_operating_cost: float | None = _opt_float("PILOT_OPERATING_COST")
     # Public address of the site, used for links in staff alerts, e.g. https://nkabom-fix.vercel.app
     public_url: str = os.getenv("PUBLIC_URL", "").rstrip("/")
+    # --- Hire a fixer (paid private jobs). Fee is a percentage of the agreed price, kept by the platform.
+    hire_platform_fee_percent: float = _float("HIRE_PLATFORM_FEE_PERCENT", 0.0)
+    # A finished job the customer neither confirms nor disputes is completed automatically after this.
+    hire_auto_confirm_hours: int = int(os.getenv("HIRE_AUTO_CONFIRM_HOURS", "48"))
     auto_migrate: bool = os.getenv("AUTO_MIGRATE", "0" if _SERVERLESS else "1") == "1"
 
     # --- Serverless hosting (Vercel sets VERCEL=1). No in-process background loop, no connection pool,
