@@ -9,7 +9,7 @@ const lucide = req('lucide-react')
 const NAMES = ['ArrowRight', 'BadgeCheck', 'Banknote', 'BrickWall', 'Building2', 'Bug', 'CheckCircle2', 'ClipboardPen',
   'Clock', 'Droplets', 'Flame', 'Hammer', 'HandCoins', 'House', 'IdCard', 'Lightbulb', 'Lock', 'MapPin', 'MessageCircle',
   'PaintRoller', 'Plug', 'ScanLine', 'Search', 'ShieldCheck', 'Smartphone', 'Snowflake', 'Sparkles', 'Star', 'SunMedium',
-  'Toilet', 'Trash2', 'UserPlus', 'UserRoundCheck', 'Waves', 'Wrench', 'Zap', 'Users', 'Hash', 'Timer', 'Camera']
+  'Toilet', 'Trash2', 'UserPlus', 'UserRoundCheck', 'Waves', 'Wrench', 'Zap', 'Users', 'Hash', 'Timer', 'Camera', 'FlaskConical', 'MessageSquareText', 'Megaphone']
 const out = {}
 for (const n of NAMES) {
   const svg = renderToStaticMarkup(React.createElement(lucide[n], { size: 24, strokeWidth: 2 }))
