@@ -81,8 +81,12 @@ These need an answer from the project team; current placeholders are in brackets
 | Which categories are sensitive (hidden from public) | None marked yet — Settings → Categories |
 | Who may change configuration | Coordinators and admins; user accounts and the audit log are admin-only |
 
-## Missing project documents
+## Project documents
 
-The handoff README lists `05_DATA_PRIVACY_AND_SAFETY.md`, `06_BUSINESS_MODEL_AND_IMPACT.md` and
-`07_CLAUDE_KICKOFF_PROMPT.md`. They were not provided; add them to `docs/` when available, and review the
-privacy implementation against document 05.
+- `05_DATA_PRIVACY_AND_SAFETY.md`: written in sprint 7 from what the software actually does. It lists the
+  decisions and gaps to close before real residents use the system: automatic deletion, narrower steward and
+  oversight access, a `STOP` reply, and data-protection registration.
+- `06_BUSINESS_MODEL_AND_IMPACT.md`: written in sprint 7. Prices and costs are blanks to fill in from quotes
+  and pilot results.
+- `partners/`: a one-page partner brief and a letter of intent template.
+- `07_CLAUDE_KICKOFF_PROMPT.md` was never provided and is no longer needed: the build plan replaced it.
