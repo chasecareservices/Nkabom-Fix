@@ -6,6 +6,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
+from sqlalchemy import text
+
 from .db import SessionLocal
 from .migrate import upgrade
 from .routers import admin, auth_config, channels, hire, intake, reporting_public, tickets
@@ -56,10 +58,34 @@ for r in (admin.router, auth_config.router, channels.router, hire.router, intake
     app.include_router(r, prefix=API)
 
 
+def _database_status() -> str:
+    """'ok', or a short plain reason. Never the URL, password or full error: this page is public."""
+    try:
+        with SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+            db.execute(text("SELECT 1 FROM categories LIMIT 1"))
+        return "ok"
+    except Exception as exc:  # report a category only
+        log.exception("Database check failed")
+        msg = str(exc).lower()
+        if "password authentication failed" in msg or "tenant or user not found" in msg:
+            return "error: wrong user or password in DATABASE_URL"
+        if "categories" in msg and ("does not exist" in msg or "no such table" in msg):
+            return "error: tables missing (run First-time setup in GitHub Actions)"
+        if any(k in msg for k in ("could not translate host", "name or service not known", "nodename nor servname",
+                                  "connection refused", "timeout", "timed out", "could not connect")):
+            return "error: cannot reach the database host (check host and port in DATABASE_URL)"
+        if "invalid dsn" in msg or "invalid connection option" in msg or "could not parse" in msg:
+            return "error: DATABASE_URL is not a valid link"
+        return f"error: {type(exc).__name__} (see Vercel runtime logs)"
+
+
 @app.get("/api/health", tags=["ops"])
 def health():
+    database = _database_status()
     return {
-        "status": "ok",
+        "status": "ok" if database == "ok" else "degraded",
+        "database": database,
         "whatsapp": settings.whatsapp_enabled,
         "translation": settings.translation_enabled,
         "storage": settings.storage_backend,

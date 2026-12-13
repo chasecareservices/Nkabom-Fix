@@ -33,3 +33,25 @@ def test_vercel_requirements_match_backend():
 
     root = Path(__file__).resolve().parents[2]
     assert deps(root / "requirements.txt") == deps(root / "backend" / "requirements.txt")
+
+
+def test_health_checks_the_database(client):
+    body = client.get("/api/health").json()
+    assert body["status"] == "ok" and body["database"] == "ok"
+
+
+def test_health_names_a_database_problem_without_secrets(client, monkeypatch):
+    from app import main
+
+    class Broken:
+        def __enter__(self):
+            raise RuntimeError('connection failed: FATAL: password authentication failed for user "postgres.x"')
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(main, "SessionLocal", lambda: Broken())
+    body = client.get("/api/health").json()
+    assert body["status"] == "degraded"
+    assert body["database"] == "error: wrong user or password in DATABASE_URL"
+    assert "postgres.x" not in str(body)
