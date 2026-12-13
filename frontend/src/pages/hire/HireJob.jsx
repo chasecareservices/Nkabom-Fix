@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, Camera, Check, CheckCircle2, Copy, Hourglass, Link2, XCircle } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Camera, Check, CheckCircle2, Copy, Hourglass, Link2, PlusCircle, Search, XCircle } from 'lucide-react'
 import { api } from '../../api.js'
 import { cedis, fmtDate } from '../../labels.js'
 import { Loading } from '../../components/ui.jsx'
 import { jobKeyStore } from './jobKeys.js'
-import { ContactButtons, FixerCard, JobHistory, JobStatusPill, JobSteps, PhotoGrid, RatingPicker, SkillIcon } from './common.jsx'
+import {
+  ContactButtons, FixerCard, FixerMore, IntakeAnswers, JobHistory, JobStatusPill, JobSteps, PhotoGrid, PriceBreakdown, RatingPicker, SkillIcon,
+} from './common.jsx'
 
 const EXPLAIN = {
   open: 'Approved fixers nearby are looking at your job. Prices appear below as they come in; we also message you.',
@@ -77,6 +79,9 @@ export default function HireJob() {
   }
   if (!job) return <Loading />
   const pending = job.quotes.filter((q) => q.status === 'pending')
+  const inspection = job.job_type === 'inspection'
+  const accepted = job.quotes.find((q) => q.status === 'accepted')
+  const waitingVar = job.variations.find((v) => v.status === 'pending')
   const photoPath = (p) => `/hire/jobs/${code}/photos/${p.id}`
 
   return (
@@ -94,7 +99,7 @@ export default function HireJob() {
       <div className="card">
         <div className="job-head">
           <SkillIcon code={job.skill} />
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div>
             <h1 style={{ margin: 0, fontSize: '1.35rem' }}>{job.title}</h1>
             <div className="small muted"><span translate="no">{job.code}</span> · {job.skill_name} · posted {fmtDate(job.created_at)}</div>
           </div>
@@ -109,15 +114,45 @@ export default function HireJob() {
           <div className="subform">
             <h3>Your fixer</h3>
             <FixerCard fixer={job.fixer}><strong className="price">{cedis(job.amount)}</strong></FixerCard>
+            <FixerMore fixer={job.fixer} />
+            {accepted && <PriceBreakdown quote={accepted} inspection={inspection} />}
+            {job.variations.filter((v) => v.status === 'approved').map((v) => (
+              <p key={v.id} className="small" style={{ margin: '0.25rem 0' }}>+ {cedis(v.amount)} extra you approved: {v.reason}</p>
+            ))}
             <ContactButtons phone={job.fixer.phone} name={job.fixer.name.split(' ')[0]} />
             <p className="small muted" style={{ marginTop: '0.5rem' }}>Pay {job.fixer.name.split(' ')[0]} {cedis(job.amount)} in cash when the
-              job is done. Don’t pay the full amount before work starts.</p>
+              job is done. Don’t pay the full amount before work starts. Any extra cost must be asked for here first.</p>
+          </div>
+        )}
+
+        {waitingVar && (
+          <div className="subform variation-ask" role="alert">
+            <h3>The fixer asks for {cedis(waitingVar.amount)} more</h3>
+            <p>“{waitingVar.reason}”</p>
+            <p className="small">If you approve, the new total is <strong>{cedis(job.amount + waitingVar.amount)}</strong>. Nothing extra
+              should be done until you answer.</p>
+            <div className="row wrap">
+              <button className="primary small" disabled={busy}
+                onClick={() => act('variation', { variation_id: waitingVar.id, approve: true }, 'Extra cost approved. The fixer has been told.')}>
+                <Check size={16} /> Approve {cedis(waitingVar.amount)}</button>
+              <button className="small" disabled={busy}
+                onClick={() => act('variation', { variation_id: waitingVar.id, approve: false }, 'Extra cost declined. The fixer has been told.')}>
+                <XCircle size={16} /> Decline</button>
+            </div>
+          </div>
+        )}
+
+        {inspection && job.status === 'completed' && (
+          <div className="subform">
+            <h3><Search size={17} style={{ verticalAlign: '-3px' }} /> Inspection done. Next: the repair</h3>
+            <p className="small">Post the repair as a new job, using what the fixer found. Your fixer and others can then send repair prices.</p>
+            <Link className="button small" to={`/hire?skill=${job.skill}`}><PlusCircle size={16} /> Post the repair job</Link>
           </div>
         )}
 
         {job.status === 'open' && (
           <div className="subform">
-            <h3>Prices from fixers {pending.length > 0 && <span className="badge">{pending.length}</span>}</h3>
+            <h3>{inspection ? 'Inspection prices from fixers' : 'Prices from fixers'} {pending.length > 0 && <span className="badge">{pending.length}</span>}</h3>
             {pending.length === 0 ? (
               <p className="muted small"><Hourglass size={15} style={{ verticalAlign: '-2px' }} /> Waiting for prices. Most jobs get one within a few hours.</p>
             ) : (
@@ -125,6 +160,8 @@ export default function HireJob() {
                 {pending.map((q) => (
                   <div key={q.id} className="quote">
                     <FixerCard fixer={q.fixer}><strong className="price">{cedis(q.amount)}</strong></FixerCard>
+                    <FixerMore fixer={q.fixer} />
+                    <PriceBreakdown quote={q} inspection={inspection} />
                     <div className="small" style={{ margin: '0.5rem 0' }}><strong>When:</strong> {q.available_text}
                       {q.message && <><br /><span className="muted">“{q.message}”</span></>}</div>
                     <button className="primary small" disabled={busy}
@@ -156,10 +193,13 @@ export default function HireJob() {
           <h3>Details</h3>
           <p style={{ whiteSpace: 'pre-wrap' }}>{job.description}</p>
           <dl className="facts">
+            <dt>Type</dt><dd>{inspection ? 'Check first (inspection)' : 'Repair at a fixed price'}</dd>
             <dt>Where</dt><dd>{job.location_text}</dd>
+            {job.digital_address && <><dt>GhanaPost GPS</dt><dd translate="no">{job.digital_address}</dd></>}
             {job.preferred_time && <><dt>When</dt><dd>{job.preferred_time}</dd></>}
             {job.budget_hint && <><dt>Your budget</dt><dd>{cedis(job.budget_hint)}</dd></>}
           </dl>
+          <IntakeAnswers answers={job.intake_answers} />
           <PhotoGrid photos={job.photos} pathFor={photoPath} headers={headers} />
           {['open', 'assigned', 'in_progress', 'done'].includes(job.status) && (
             <label className="button small" style={{ marginTop: '0.75rem' }}>

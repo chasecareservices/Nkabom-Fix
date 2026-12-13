@@ -1,8 +1,11 @@
 """Demo/pilot seed data. Run: python -m app.seed  (idempotent; skips if data exists).
 
-The zone boundary, organizations and SLA hours are PLACEHOLDERS for the pilot
+The pilot zone is Greater Accra. Organizations and SLA hours are PLACEHOLDERS for the pilot
 setup in Week 0 — replace them with the confirmed zone and partner agreements.
 """
+import json
+from pathlib import Path
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,11 +15,10 @@ from .security import hash_password
 
 DEMO_PASSWORD = "pilot123"  # demo only — never use in a real deployment
 
-PILOT_ZONE_POLYGON = {
-    "type": "Polygon",
-    # [lng, lat] — placeholder rectangle (~2 km x 2 km). Replace with the real zone boundary.
-    "coordinates": [[[-0.2100, 5.5500], [-0.1900, 5.5500], [-0.1900, 5.5700], [-0.2100, 5.5700], [-0.2100, 5.5500]]],
-}
+# Greater Accra Region boundary, [lng, lat]. From Natural Earth admin-1 (public domain), simplified and widened
+# by about 400 m so points on the coast are not missed. Split it into smaller zones later if needed.
+PILOT_ZONE_POLYGON = json.loads((Path(__file__).parent / "data" / "greater_accra.json").read_text())
+GREATER_ACCRA_POPULATION = 5_455_692  # 2021 Population and Housing Census
 
 
 def seed(db: Session, demo_users: bool = True) -> bool:
@@ -24,7 +26,8 @@ def seed(db: Session, demo_users: bool = True) -> bool:
     if db.scalar(select(Zone.id).limit(1)):
         return False
 
-    db.add(Zone(name="Pilot Zone 1", code="Z01", population_estimate=5000, boundary_geometry=PILOT_ZONE_POLYGON))
+    db.add(Zone(name="Greater Accra", code="GA", population_estimate=GREATER_ACCRA_POPULATION,
+                boundary_geometry=PILOT_ZONE_POLYGON))
 
     orgs = {
         "municipal": Organization(name="Municipal Assembly — Works Department", type="municipal"),

@@ -10,7 +10,7 @@ from .conftest import login
 from .test_flow import PNG, report
 
 STEWARD_BODY = {"category_code": "streetlight", "description": "Light off at the market entrance",
-                "location_text": "Main market entrance", "zone_code": "Z01", "reporter_contact": "+233244444444",
+                "location_text": "Main market entrance", "zone_code": "GA", "reporter_contact": "+233244444444",
                 "consent_recorded": "given", "contact_preference": "sms"}
 
 

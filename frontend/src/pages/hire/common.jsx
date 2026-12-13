@@ -1,15 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  BrickWall, CheckCircle2, Flame, Hammer, House, ImageOff, PaintRoller, Plug, Sparkles, Star, Wrench, Zap,
+  BadgeCheck, BrickWall, Bug, CheckCircle2, ChevronLeft, ChevronRight, Clock, Languages, X, Droplets, Flame, Hammer, House, IdCard, ImageOff, PaintRoller, Plug,
+  ShieldCheck, Snowflake, Sparkles, Star, SunMedium, Toilet, Wrench, Zap,
 } from 'lucide-react'
-import { api } from '../../api.js'
+import { api, photoUrl } from '../../api.js'
 import { JOB_STATUS, fmtDate } from '../../labels.js'
 import { initials } from '../../components/ui.jsx'
 
 const SKILL_ICONS = {
   plumbing: [Wrench, 'blue'], electrical: [Zap, 'gold'], masonry: [BrickWall, 'clay'], carpentry: [Hammer, ''],
   roofing: [House, ''], painting: [PaintRoller, 'clay'], welding: [Flame, 'clay'], appliance: [Plug, 'blue'],
-  cleaning: [Sparkles, ''],
+  cleaning: [Sparkles, ''], septic: [Toilet, 'clay'], borehole: [Droplets, 'blue'], solar: [SunMedium, 'gold'],
+  cooling: [Snowflake, 'blue'], security: [ShieldCheck, ''], pest: [Bug, 'clay'],
 }
 
 export function SkillIcon({ code, small = false }) {
@@ -32,19 +34,148 @@ export function Stars({ value, count }) {
   )
 }
 
+/** Profile picture, or initials when there is none. The name is always written next to it, so alt is empty. */
+export function FixerAvatar({ fixer, big = false }) {
+  const [failed, setFailed] = useState(false)
+  const cls = `avatar ${big ? 'big' : ''}`
+  if (fixer.avatar && !failed) {
+    return <img className={`${cls} photo`} src={photoUrl(fixer.avatar.token)} alt="" width={big ? 96 : 48} height={big ? 96 : 48}
+      loading="lazy" decoding="async" onError={() => setFailed(true)} />
+  }
+  return <span className={cls} aria-hidden="true">{initials(fixer.name)}</span>
+}
+
+/** "12 years' experience · Speaks English, Twi" */
+export function FixerFacts({ fixer }) {
+  const years = fixer.years_experience
+  if (years == null && !fixer.languages) return null
+  return (
+    <p className="fixer-facts small">
+      {years != null && <span><Clock size={14} aria-hidden="true" /> {years === 0 ? 'Less than a year' : `${years} year${years === 1 ? '' : 's'}`} experience</span>}
+      {fixer.languages && <span><Languages size={14} aria-hidden="true" /> Speaks {fixer.languages}</span>}
+    </p>
+  )
+}
+
+/** Pictures of past work, with a full-size viewer (keyboard: arrows to move, Escape to close). */
+export function WorkGallery({ photos, name, limit }) {
+  const [open, setOpen] = useState(null)
+  const dialog = useRef(null)
+  useEffect(() => {
+    const d = dialog.current
+    if (!d) return
+    if (open != null && !d.open) d.showModal()
+    if (open == null && d.open) d.close()
+  }, [open])
+  if (!photos?.length) return null
+  const shown = limit ? photos.slice(0, limit) : photos
+  const move = (step) => setOpen((i) => (i + step + photos.length) % photos.length)
+  const cur = open != null ? photos[open] : null
+  return (
+    <>
+      <ul className="work-gallery" aria-label={`Pictures of ${name}’s work`}>
+        {shown.map((p, i) => (
+          <li key={p.token}>
+            <button type="button" className="work-thumb" onClick={() => setOpen(i)} aria-label={`Open picture ${i + 1} of ${photos.length}${p.caption ? `: ${p.caption}` : ''}`}>
+              <img src={photoUrl(p.token)} alt="" loading="lazy" decoding="async" width="320" height="240" />
+            </button>
+            {p.caption && <span className="small">{p.caption}</span>}
+          </li>
+        ))}
+        {limit && photos.length > limit && <li className="more small muted">+{photos.length - limit} more</li>}
+      </ul>
+      <dialog ref={dialog} className="lightbox" aria-label={`${name}’s work`} onClose={() => setOpen(null)}
+        onKeyDown={(e) => { if (e.key === 'ArrowRight') move(1); if (e.key === 'ArrowLeft') move(-1) }}
+        onClick={(e) => { if (e.target === dialog.current) setOpen(null) }}>
+        {cur && (
+          <figure>
+            <img src={photoUrl(cur.token)} alt={cur.caption || `Work by ${name}`} />
+            <figcaption>{cur.caption || `Work by ${name}`} <span className="muted">({open + 1} of {photos.length})</span></figcaption>
+          </figure>
+        )}
+        <div className="lightbox-bar">
+          {photos.length > 1 && <button type="button" onClick={() => move(-1)} aria-label="Previous picture"><ChevronLeft size={20} /></button>}
+          {photos.length > 1 && <button type="button" onClick={() => move(1)} aria-label="Next picture"><ChevronRight size={20} /></button>}
+          <button type="button" onClick={() => setOpen(null)} aria-label="Close"><X size={20} /> Close</button>
+        </div>
+      </dialog>
+    </>
+  )
+}
+
+/** Shown under a price: the fixer's picture, work and details, so customers can judge before choosing. */
+export function FixerMore({ fixer }) {
+  const first = fixer.name.split(' ')[0]
+  const has = fixer.work_photos?.length || fixer.bio || fixer.years_experience != null || fixer.languages
+  if (!has) return null
+  return (
+    <details className="fixer-more">
+      <summary>See {first}’s work and profile{fixer.work_photos?.length ? ` (${fixer.work_photos.length} photo${fixer.work_photos.length === 1 ? '' : 's'})` : ''}</summary>
+      <FixerFacts fixer={fixer} />
+      {fixer.bio && <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{fixer.bio}</p>}
+      <WorkGallery photos={fixer.work_photos} name={first} />
+      {fixer.public_profile && <p className="small"><a href={`/fixers/${fixer.id}`} target="_blank" rel="noreferrer">Open {first}’s full profile and reviews</a></p>}
+    </details>
+  )
+}
+
 export function FixerCard({ fixer, children }) {
   return (
     <div className="fixer-card">
-      <span className="avatar" aria-hidden="true">{initials(fixer.name)}</span>
+      <FixerAvatar fixer={fixer} />
       <div className="who">
         <strong>{fixer.name}</strong>
         <div className="small muted">
           <Stars value={fixer.rating} count={fixer.ratings} /> · {fixer.jobs_completed} job{fixer.jobs_completed === 1 ? '' : 's'} done
           {fixer.area && <> · {fixer.area}</>}
         </div>
+        <TrustBadges fixer={fixer} />
       </div>
       {children}
     </div>
+  )
+}
+
+export function TrustBadges({ fixer }) {
+  const badges = [
+    fixer.id_verified && [IdCard, 'Ghana Card checked'],
+    fixer.references_checked && [BadgeCheck, 'References checked'],
+    fixer.jobs_completed >= 5 && [Star, `${fixer.jobs_completed} jobs done`],
+  ].filter(Boolean)
+  if (!badges.length) return null
+  return (
+    <ul className="trust-badges" aria-label="Checks done on this fixer">
+      {badges.map(([Icon, label]) => <li key={label}><Icon size={13} aria-hidden="true" /> {label}</li>)}
+    </ul>
+  )
+}
+
+/** Itemised price: labour (or inspection fee), materials, guarantee, time. */
+export function PriceBreakdown({ quote, inspection = false }) {
+  const money = (v) => `GH₵${Number(v || 0).toLocaleString()}`
+  const rows = [
+    [inspection ? 'Inspection fee' : 'Labour', money(quote.labour_amount ?? quote.amount)],
+    !inspection && quote.materials_amount > 0 && ['Materials (estimate)', money(quote.materials_amount)],
+    !inspection && ['Guarantee on the work', quote.warranty_days ? `${quote.warranty_days} days` : 'None offered'],
+    quote.duration_text && ['Time needed', quote.duration_text],
+  ].filter(Boolean)
+  return (
+    <dl className="price-breakdown">
+      {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+    </dl>
+  )
+}
+
+const ANSWER_TEXT = { yes: 'Yes', no: 'No', not_sure: 'Not sure' }
+
+/** The customer's quick-check answers, as a list (long questions break a two-column layout on phones). */
+export function IntakeAnswers({ answers }) {
+  const rows = Object.entries(answers || {})
+  if (!rows.length) return null
+  return (
+    <ul className="intake-answers" aria-label="Quick checks by the customer">
+      {rows.map(([q, a]) => <li key={q}><span>{q}</span> <strong>{ANSWER_TEXT[a] || a}</strong></li>)}
+    </ul>
   )
 }
 
@@ -127,6 +258,8 @@ const EVENT_LABELS = {
   quote_accepted: 'Price accepted', started: 'Work started', done: 'Marked as done', confirmed: 'Confirmed by customer',
   auto_confirmed: 'Confirmed automatically', disputed: 'Problem reported', dispute_settled: 'Settled by coordinator',
   cancelled: 'Cancelled', photo_added: 'Photo added', customer_rated: 'Customer rated',
+  variation_requested: 'Extra cost asked for', variation_approved: 'Extra cost approved',
+  variation_declined: 'Extra cost declined',
 }
 
 export function JobHistory({ events }) {

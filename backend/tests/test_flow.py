@@ -98,7 +98,7 @@ def test_full_closed_loop(client):
 def test_steward_proxy_and_contact_audit(client):
     steward = login(client, "steward")
     body = {"category_code": "streetlight", "description": "Light off at the market entrance",
-            "location_text": "Main market entrance", "zone_code": "Z01", "reporter_contact": "+233244444444",
+            "location_text": "Main market entrance", "zone_code": "GA", "reporter_contact": "+233244444444",
             "consent_recorded": "given", "contact_preference": "sms"}
     r = client.post("/api/steward/reports", headers=steward, data={"data": json.dumps(body)})
     assert r.status_code == 200, r.text

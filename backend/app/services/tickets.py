@@ -113,7 +113,7 @@ def submit_report(db: Session, data: NormalizedReport) -> IntakeResult:
         if len(active) == 1 and data.latitude is None:
             zone = active[0]
         else:
-            bad("That location is outside the pilot zone(s)")
+            bad("That location is outside the pilot area (Greater Accra)")
 
     description, language, original = data.description.strip(), data.language, data.original_description
     if language is None and original is None:
@@ -276,6 +276,39 @@ def transition(db: Session, ticket: Ticket, to_status: str, actor: User, note: s
     template = RESIDENT_TEMPLATES.get(to)
     if template:
         notify.notify_residents(db, ticket, template, note=note or "")
+    db.commit()
+    db.refresh(ticket)
+    return ticket
+
+
+# Public category -> the Hire a fixer skill that usually handles the same fault inside a compound.
+CATEGORY_SKILL = {"water_leak": "plumbing", "drainage": "masonry", "solid_waste": "cleaning",
+                  "streetlight": "electrical"}
+REFERRABLE_FROM = {S.new, S.needs_review, S.reopened, S.waiting_info}
+
+
+def refer_private(db: Session, ticket: Ticket, actor: User, note: str, skill: str | None) -> Ticket:
+    """The fault is inside a home or compound: close the public report and send the resident a ready-made
+    Hire a fixer link, so the problem still gets fixed."""
+    from urllib.parse import urlencode
+
+    from .hire import SKILLS
+
+    if actor.role not in (C, ADM):
+        bad("Only a coordinator can do this", 403)
+    if ticket.status not in REFERRABLE_FROM:
+        bad("Only a report that is not yet assigned can be sent to Hire a fixer", 409)
+    skill = skill or CATEGORY_SKILL.get(ticket.category.code if ticket.category else "")
+    if skill and skill not in SKILLS:
+        bad("Unknown type of work")
+    params = {"from": ticket.public_tracking_id, **({"skill": skill} if skill else {})}
+    hire_link = f"{settings.public_url}/hire?{urlencode(params)}"
+    frm = ticket.status
+    ticket.status = S.rejected
+    ticket.closed_at = utcnow()
+    add_event(db, ticket, "referred_private", actor, from_status=frm, to_status=S.rejected,
+              note=f"Private property: {note}")
+    notify.notify_residents(db, ticket, "ticket_private", note=note, hire_link=hire_link)
     db.commit()
     db.refresh(ticket)
     return ticket

@@ -5,11 +5,30 @@ import {
 } from 'lucide-react'
 import { api } from '../api.js'
 import { CategoryIcon } from '../components/ui.jsx'
+import Slideshow from '../components/Slideshow.jsx'
 
 const CHANNELS = [
   [Smartphone, '', 'On the web', 'A short form on any phone: choose the problem, share your location, add a photo.', '/report', 'Open the form'],
   [MessageCircle, 'gold', 'On WhatsApp', 'Say hi to our number and answer a simple menu, in your own language.', '/chat', 'Try the demo'],
   [UserRoundCheck, 'clay', 'Through a steward', 'Tell a trusted local steward. They submit it for you and keep you posted.', null, null],
+]
+
+const SLIDES = [
+  { src: '/images/pipe-before-after.webp', width: 1000, height: 563, title: 'Reported, repaired, checked',
+    text: 'A cracked pipe, before and after the fix.', to: '/report', cta: 'Report a problem',
+    alt: 'Before and after: a cracked water pipe, then the same pipe sealed and repaired.' },
+  { src: '/images/plumber-and-electrician.webp', width: 960, height: 640, title: 'Hire a checked fixer',
+    text: 'Plumbers, electricians and more. Compare prices first.', to: '/hire', cta: 'Get prices',
+    alt: 'A plumber fixing pipes under a sink, and an electrician in a hard hat working on a meter box.' },
+  { src: '/images/plumber.webp', width: 626, height: 417, title: 'Real tradespeople near you',
+    text: 'See their photos, past work and reviews.', to: '/fixers', cta: 'Find a fixer',
+    alt: 'A plumber kneeling under a sink with a wrench.' },
+  { src: '/images/fixer-handshake.webp', width: 626, height: 417, title: 'Pay when you are happy',
+    text: 'You confirm the job is done before it is closed.', to: '/hire', cta: 'How it works',
+    alt: 'A smiling tradeswoman in a hard hat and safety vest shaking hands with a customer.' },
+  { src: '/images/broken-pipe.webp', width: 960, height: 540, title: 'See a problem? Report it',
+    text: 'Burst pipes, waste, drains and streetlights across Greater Accra.', to: '/report', cta: 'Report now',
+    alt: 'A broken water pipe lying in the dirt beside a newer white pipe.' },
 ]
 
 const STEPS = [
@@ -58,15 +77,8 @@ export default function Home() {
               <Link className="button ghost-light" to="/track"><Search size={19} /> Track a report</Link>
             </div>
           </div>
-          <div className="hero-art" aria-hidden="true">
-            <div className="phone-card">
-              <div className="msg out">Hi</div>
-              <div className="msg in">Welcome to Nkabom Fix. Reply with a number:<br />1. Water leak<br />2. Waste<br />3. Blocked drain…</div>
-              <div className="msg out">1</div>
-              <div className="msg in">Thank you. Your tracking ID is <strong>NKF-7KQ2XM4D</strong>.</div>
-              <div className="msg in">Update: assigned to the Water Utility. Target: Thu 14:00.</div>
-              <div className="msg in">✅ Fixed and verified. Rate it 1–5?</div>
-            </div>
+          <div className="hero-art">
+            <Slideshow slides={SLIDES} label="Nkabom Fix in pictures" />
           </div>
         </div>
       </section>
