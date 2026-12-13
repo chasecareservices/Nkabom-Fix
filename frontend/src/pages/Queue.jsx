@@ -109,8 +109,8 @@ export default function Queue() {
                     </div>
                   </td>
                   <td data-label="Status"><StatusPill status={t.status} /></td>
-                  <td data-label="Priority" title={`${t.confirmations} report(s)`}>
-                    <strong>{t.priority_score}</strong>{t.confirmations > 1 && <span className="badge gold"><Users size={11} /> {t.confirmations}</span>}
+                  <td data-label="Priority" title={`${t.confirmations} report(s), ${t.affected} more say it affects them`}>
+                    <strong>{t.priority_score}</strong>{t.confirmations + t.affected > 1 && <span className="badge gold"><Users size={11} /> {t.confirmations + t.affected}</span>}
                   </td>
                   <td data-label="Assigned to" className="org-cell">{t.assigned_organization_name || <span className="muted">Unassigned</span>}
                     {t.resolution_track && <span className="badge">Track {t.resolution_track}</span>}</td>

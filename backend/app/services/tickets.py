@@ -20,12 +20,13 @@ from ..models import (
     Ticket,
     TicketEvent,
     TicketStatus as S,
+    TicketSupport,
     Track,
     User,
     Zone,
     utcnow,
 )
-from ..security import encrypt_contact, reporter_reference
+from ..security import encrypt_contact, reporter_reference, supporter_key
 from . import notifications as notify
 from . import partners
 from . import translation
@@ -81,6 +82,8 @@ class NormalizedReport:
     # Set by adapters that already translated the text; otherwise submit_report translates it.
     language: str | None = None
     original_description: str | None = None
+    # Random id from the web form: a re-sent report (dropped connection, offline queue) is stored once.
+    client_ref: str | None = None
 
 
 @dataclass
@@ -139,6 +142,7 @@ def submit_report(db: Session, data: NormalizedReport) -> IntakeResult:
         contact_preference=data.contact_preference,
         consent_status=data.consent_status,
         submitted_by_user_id=data.submitted_by.id if data.submitted_by else None,
+        client_ref=data.client_ref,
     )
 
     candidates = duplicate_candidates(
@@ -507,6 +511,14 @@ def merge(db: Session, source: Ticket, target: Ticket, actor: User, note: str | 
         r.ticket_id = target.id
         r.attached_as_confirmation = True
         moved += 1
+    # "Affects me too" taps follow the reports; a device that backed both counts once.
+    have = {sp.supporter_key for sp in target.supports}
+    for sp in list(source.supports):
+        if sp.supporter_key in have:
+            db.delete(sp)
+        else:
+            sp.ticket_id = target.id
+            have.add(sp.supporter_key)
     frm = source.status
     source.status = S.rejected
     source.merged_into_id = target.id
@@ -523,6 +535,33 @@ def merge(db: Session, source: Ticket, target: Ticket, actor: User, note: str | 
     notify.notify_residents(db, target, "report_attached")
     db.commit()
     return target
+
+
+# ---------------------------------------------------------------- "affects me too"
+def report_by_client_ref(db: Session, client_ref: str | None) -> Report | None:
+    if not client_ref:
+        return None
+    return db.scalar(select(Report).where(Report.client_ref == client_ref))
+
+
+def set_affected(db: Session, ticket: Ticket, device_id: str, affected: bool = True) -> bool:
+    """Record or withdraw one device's "this affects me too". Returns True if anything changed."""
+    if ticket.status not in ACTIVE_STATUSES:
+        bad("This problem is no longer open, so it can't be backed.", 409)
+    key = supporter_key(device_id)
+    existing = db.scalar(select(TicketSupport).where(TicketSupport.ticket_id == ticket.id,
+                                                     TicketSupport.supporter_key == key))
+    if affected == (existing is not None):
+        return False
+    if affected:
+        db.add(TicketSupport(ticket_id=ticket.id, supporter_key=key))
+    else:
+        db.delete(existing)
+    db.flush()
+    db.refresh(ticket)
+    refresh_priority(ticket)
+    db.commit()
+    return True
 
 
 # ---------------------------------------------------------------- escalation job

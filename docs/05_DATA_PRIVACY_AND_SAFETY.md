@@ -29,6 +29,8 @@ the project team before the pilot starts. Items marked **To build** are not in t
 | Staff name, login, WhatsApp alert number, role, organisation | Admin | To sign in, assign jobs and send alerts | Password stored only as a hash |
 | Fixers' evidence photos and notes | Fixer | To prove the work was done | Private storage, linked to the job |
 | Audit log | The system | Accountability | Who did what, when |
+| "Affects me too" taps | Anyone on the public status page | To see how many people a problem affects, and raise its priority a little | One row per device per problem: a keyed hash (HMAC) of a random code kept in the browser. No name, number or IP address |
+| Reports waiting for signal | Resident's own phone | So a report made without signal is not lost | In the browser on the phone (IndexedDB) until sent, then removed. A random `client_ref` goes with it so the server stores it only once |
 
 We do **not** collect names of residents, ID numbers, exact home addresses (unless someone types one as
 the location), or payment details.

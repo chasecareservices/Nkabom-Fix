@@ -118,6 +118,11 @@ def reporter_reference(contact: str | None) -> str | None:
     return hmac.new(settings.jwt_secret.encode(), normalized.encode(), hashlib.sha256).hexdigest()[:32]
 
 
+def supporter_key(device_id: str) -> str:
+    """Keyed hash of the random id a browser keeps for "affects me too", so the raw id is never stored."""
+    return hmac.new(settings.jwt_secret.encode(), f"support:{device_id}".encode(), hashlib.sha256).hexdigest()[:40]
+
+
 def mask_contact(contact: str | None) -> str:
     if not contact:
         return "(none)"

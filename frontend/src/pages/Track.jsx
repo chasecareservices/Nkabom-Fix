@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Check, ClipboardCheck, Hammer, Info, RotateCcw, Search, ShieldCheck, Star, UserCheck } from 'lucide-react'
+import { Check, ClipboardCheck, Hammer, Info, RotateCcw, Search, ShieldCheck, Star, UserCheck, Users } from 'lucide-react'
 import { api } from '../api.js'
 import { CategoryIcon, Loading, StatusPill } from '../components/ui.jsx'
 import { fmtDate } from '../labels.js'
@@ -121,6 +121,13 @@ export default function Track() {
           </div>
           <Progress status={data.status} />
           <p className="notice" style={{ marginTop: 0 }}><Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />{EXPLAIN[data.status] || data.status_label}</p>
+          {(data.confirmations > 1 || data.affected > 0) && (
+            <p className="small muted"><Users size={14} style={{ verticalAlign: '-2px' }} />{' '}
+              {data.confirmations > 1 && `${data.confirmations} people reported this`}
+              {data.confirmations > 1 && data.affected > 0 && ' and '}
+              {data.affected > 0 && `${data.affected} ${data.affected === 1 ? 'neighbour says' : 'neighbours say'} it affects them too`}.
+            </p>
+          )}
 
           <h3 style={{ marginTop: '1.5rem' }}>History</h3>
           <ol className="timeline">

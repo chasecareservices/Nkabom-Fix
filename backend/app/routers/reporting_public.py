@@ -12,11 +12,11 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import ACTIVE_STATUSES, Category, Feedback, Notification, Report, Role, Ticket, TicketStatus as S, User, utcnow
 from ..ratelimit import public_rate_limit
-from ..schemas import FeedbackIn, NotificationOut, PublicIssue, PublicTrack
+from ..schemas import AffectedIn, AffectedOut, FeedbackIn, NotificationOut, PublicIssue, PublicTrack
 from ..security import STAFF, require_roles
 from ..services import metrics as metrics_svc
-from ..services.tickets import record_feedback, resident_reopen, run_escalations
-from ..services.triage import aware, unique_confirmations
+from ..services.tickets import record_feedback, resident_reopen, run_escalations, set_affected
+from ..services.triage import affected_count, aware, unique_confirmations
 from .serializers import sla_state
 
 router = APIRouter()
@@ -58,11 +58,11 @@ def export_csv(db: Session = Depends(get_db), _: User = Depends(require_roles(Ro
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["tracking_id", "category", "zone", "channel", "status", "track", "organization", "priority",
-                "confirmations", "created_at", "sla_due_at", "closed_at", "sla_state", "reopen_count"])
+                "confirmations", "affected", "created_at", "sla_due_at", "closed_at", "sla_state", "reopen_count"])
     for t in db.scalars(select(Ticket).where(Ticket.merged_into_id.is_(None)).order_by(Ticket.id)).all():
         w.writerow([t.public_tracking_id, t.category.name, t.zone.code, t.source_channel, t.status,
                     t.resolution_track or "", t.assigned_organization.name if t.assigned_organization else "",
-                    t.priority_score, unique_confirmations(t), aware(t.created_at).isoformat(),
+                    t.priority_score, unique_confirmations(t), affected_count(t), aware(t.created_at).isoformat(),
                     aware(t.sla_due_at).isoformat() if t.sla_due_at else "",
                     aware(t.closed_at).isoformat() if t.closed_at else "", sla_state(t), t.reopen_count])
     buf.seek(0)
@@ -107,7 +107,27 @@ def public_issues(status: str | None = None, category: str | None = None, limit:
                         approximate_location=t.approximate_public_location, zone=t.zone.name,
                         status=STATUS_LABELS.get(t.status, t.status), status_code=t.status,
                         reported_on=aware(t.created_at).date().isoformat(),
-                        confirmations=unique_confirmations(t)) for t in rows]
+                        confirmations=unique_confirmations(t), ref=t.public_ref, affected=affected_count(t),
+                        is_open=t.status in ACTIVE_STATUSES) for t in rows]
+
+
+def _public_ticket(db: Session, ref: str) -> Ticket:
+    """A ticket shown on the public issues page, by its opaque public id (merged tickets lead to the target)."""
+    t = db.scalar(select(Ticket).where(Ticket.public_ref == ref))
+    if t and t.merged_into_id:
+        t = db.get(Ticket, t.merged_into_id)
+    if not t or t.category.sensitive or t.privacy_level != "standard" or t.status == S.rejected:
+        raise HTTPException(404, "We could not find that problem. Refresh the page and try again.")
+    return t
+
+
+@router.post("/public/issues/{ref}/affected", response_model=AffectedOut, tags=["public"],
+             dependencies=[Depends(public_rate_limit)])
+def affects_me_too(ref: str, body: AffectedIn, db: Session = Depends(get_db)):
+    """'This affects me too' (or undo). One per device per problem; raises its priority a little."""
+    t = _public_ticket(db, ref)
+    changed = set_affected(db, t, body.device_id, body.affected)
+    return AffectedOut(affected=affected_count(t), changed=changed)
 
 
 def _by_tracking(db: Session, tracking_id: str) -> Ticket:
@@ -130,7 +150,8 @@ def track(tracking_id: str, db: Session = Depends(get_db)):
                        status_label=STATUS_LABELS.get(t.status, t.status),
                        reported_on=aware(t.created_at).date().isoformat(),
                        last_update=aware(t.updated_at).isoformat(), history=hist,
-                       can_rate=t.status == S.closed, rated=rated)
+                       can_rate=t.status == S.closed, rated=rated,
+                       confirmations=unique_confirmations(t), affected=affected_count(t))
 
 
 class ReopenIn(BaseModel):

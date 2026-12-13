@@ -16,6 +16,11 @@ const SECTIONS = [
     'Your preferred language, so we can reply in it, and your rating of the fix if you choose to give one.',
     'We do not ask for your name, ID number or payment details.',
   ]],
+  ['Stored on your own phone', [
+    'If you have no signal when you send a report, it is kept in your browser on your phone, with its photo, until it can be sent. It is then removed. Nobody else can see it there.',
+    'If you tap “Affects me too” on the status page, your browser keeps a random code so you can only count once per problem. We store only a scrambled version of that code, never your name or number.',
+    'Clearing your browser data removes both.',
+  ]],
   ['How we use it', [
     'To send your report to the team responsible for fixing it, check that it was fixed, and tell you about progress.',
     'To combine reports of the same problem, so it is fixed once.',

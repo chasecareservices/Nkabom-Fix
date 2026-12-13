@@ -167,14 +167,33 @@ def unique_confirmations(ticket: Ticket) -> int:
     return len(refs) + anonymous
 
 
+# "Affects me too" taps are anonymous and cheaper to give than a report, so they count for less:
+# two taps weigh as much as one report, and at most AFFECTED_CAP taps count towards priority.
+AFFECTED_WEIGHT = 0.5
+AFFECTED_CAP = 20
+
+
+def affected_count(ticket: Ticket) -> int:
+    return len(ticket.supports)
+
+
 def compute_priority(ticket: Ticket) -> tuple[float, str]:
-    """P = αU + βS + γC with the inputs shown in the explanation."""
+    """P = αU + βS + γC with the inputs shown in the explanation.
+
+    U = unique reports + ½ × "affects me too" taps (at most AFFECTED_CAP taps count).
+    """
     a, b, g = settings.priority_alpha, settings.priority_beta, settings.priority_gamma
-    u = unique_confirmations(ticket)
+    reports = unique_confirmations(ticket)
+    affected = affected_count(ticket)
+    u = reports + AFFECTED_WEIGHT * min(affected, AFFECTED_CAP)
+    u = int(u) if u == int(u) else u
     s = ticket.severity
     c = ticket.context_score
     p = round(a * u + b * s + g * c, 2)
-    reason = f"P = {a}×U({u}) + {b}×S({s}) + {g}×C({c}) = {p}"
+    counted = f"{AFFECTED_CAP} of {affected}" if affected > AFFECTED_CAP else f"{affected}"
+    plural = "report" if reports == 1 else "reports"
+    u_text = f"U({u})" if not affected else f"U({reports} {plural} + {counted} affected × {AFFECTED_WEIGHT} = {u})"
+    reason = f"P = {a}×{u_text} + {b}×S({s}) + {g}×C({c}) = {p}"
     return p, reason
 
 

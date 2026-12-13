@@ -4,6 +4,7 @@ Location is stored as plain latitude/longitude so the pilot runs on SQLite or
 PostgreSQL without PostGIS. Distance checks happen in Python (haversine), which
 is fine at one-zone scale; swap to PostGIS queries when expanding.
 """
+import secrets
 from datetime import date, datetime, timezone
 from enum import StrEnum
 
@@ -162,10 +163,16 @@ class SLAPolicy(Base):
     escalation_rules: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+def new_public_ref() -> str:
+    return secrets.token_urlsafe(9)  # 12 characters
+
+
 class Ticket(Base):
     __tablename__ = "tickets"
     id: Mapped[int] = mapped_column(primary_key=True)
     public_tracking_id: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    # Opaque id for the public issues page. Never the tracking ID: that is the reporter's private key.
+    public_ref: Mapped[str] = mapped_column(String(16), unique=True, index=True, default=new_public_ref)
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"))
     description: Mapped[str] = mapped_column(Text)
     latitude: Mapped[float | None] = mapped_column(Float)
@@ -215,12 +222,27 @@ class Ticket(Base):
     reports: Mapped[list["Report"]] = relationship(back_populates="ticket", order_by="Report.created_at")
     events: Mapped[list["TicketEvent"]] = relationship(back_populates="ticket", order_by="TicketEvent.id")
     attachments: Mapped[list["Attachment"]] = relationship(back_populates="ticket")
+    supports: Mapped[list["TicketSupport"]] = relationship(back_populates="ticket")
+
+
+class TicketSupport(Base):
+    """'This affects me too' from the public issues page: one per device per ticket, no personal data."""
+
+    __tablename__ = "ticket_supports"
+    __table_args__ = (UniqueConstraint("ticket_id", "supporter_key", name="uq_ticket_support"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id"), index=True)
+    supporter_key: Mapped[str] = mapped_column(String(64))  # keyed hash of a random id kept on the device
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    ticket: Mapped[Ticket] = relationship(back_populates="supports")
 
 
 class Report(Base):
     """One resident/steward submission. Several reports can share one ticket."""
 
     __tablename__ = "reports"
+    __table_args__ = (UniqueConstraint("client_ref", name="uq_reports_client_ref"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id"), index=True)
     source_channel: Mapped[str] = mapped_column(String(30))
@@ -236,6 +258,8 @@ class Report(Base):
     consent_status: Mapped[str] = mapped_column(String(20), default="not_recorded")  # given | declined | not_recorded
     submitted_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # steward proxy
     attached_as_confirmation: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Random id the web form makes per report, so a report re-sent after a dropped connection is stored once.
+    client_ref: Mapped[str | None] = mapped_column(String(64))
     # Language the resident wrote in (ISO code, e.g. "ak" for Twi). `description` holds the English text
     # staff work from; `original_description` keeps the resident's own words when it was translated.
     language: Mapped[str | None] = mapped_column(String(10))

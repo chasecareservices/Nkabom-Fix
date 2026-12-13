@@ -71,6 +71,8 @@ class ReportIn(BaseModel):
     contact_preference: str | None = Field(default=None, pattern="^(sms|whatsapp|email|none)$")
     zone_code: str | None = Field(default=None, max_length=20)  # the area, when no coordinates are shared
     consent_given: bool = False
+    # Random id made by the form; sending the same report twice (offline queue, dropped connection) stores it once.
+    client_ref: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 class StewardReportIn(ReportIn):
@@ -161,6 +163,7 @@ class TicketSummary(ORM):
     partner_reference: str | None = None
     is_test: bool = False
     stage_alerts: list[str] = []  # partner stages missed: accept, first_action, hold
+    affected: int = 0  # "affects me too" taps from the public issues page
 
 
 class TicketDetail(TicketSummary):
@@ -309,6 +312,20 @@ class PublicIssue(BaseModel):
     status_code: str
     reported_on: str
     confirmations: int
+    ref: str  # opaque public id, used only for "affects me too"
+    affected: int
+    is_open: bool
+
+
+class AffectedIn(BaseModel):
+    # Random id the browser keeps for this purpose only; stored as a keyed hash.
+    device_id: str = Field(min_length=16, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
+    affected: bool = True
+
+
+class AffectedOut(BaseModel):
+    affected: int
+    changed: bool
 
 
 class PublicTrack(BaseModel):
@@ -322,6 +339,8 @@ class PublicTrack(BaseModel):
     history: list[dict]
     can_rate: bool = False
     rated: bool = False
+    confirmations: int = 1
+    affected: int = 0  # neighbours who said "this affects me too"
 
 
 class FeedbackIn(BaseModel):

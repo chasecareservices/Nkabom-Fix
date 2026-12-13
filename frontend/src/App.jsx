@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from './auth.jsx'
 import Logo from './components/Logo.jsx'
+import OutboxBanner from './components/OutboxBanner.jsx'
 import { Loading, initials } from './components/ui.jsx'
 import Chat from './pages/Chat.jsx'
 import Home from './pages/Home.jsx'
@@ -95,7 +96,7 @@ function PublicShell({ children }) {
           </nav>
         )}
       </header>
-      <main id="main">{children}</main>
+      <main id="main"><OutboxBanner />{children}</main>
       <footer className="site-footer">
         <div className="inner">
           <Logo size={28} tagline={false} />
@@ -180,7 +181,7 @@ function StaffShell({ children }) {
             onClick={() => setOpen(!open)}>{open ? <X size={20} /> : <Menu size={20} />}</button>
         </header>
         {open && <div className="staff-drawer"><StaffNav /><UserCard /></div>}
-        <main id="main">{children}</main>
+        <main id="main"><OutboxBanner />{children}</main>
       </div>
     </div>
   )

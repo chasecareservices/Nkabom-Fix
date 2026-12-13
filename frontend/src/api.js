@@ -54,9 +54,11 @@ export async function api(path, { method = 'GET', body, form, raw, headers: extr
   try {
     res = await fetch(BASE + path, { method, headers, body: payload, signal: ctrl.signal })
   } catch (e) {
-    throw new Error(e.name === 'AbortError'
+    const err = new Error(e.name === 'AbortError'
       ? 'The network is very slow and the request timed out. Check your data or Wi-Fi and try again.'
       : 'You seem to be offline. Check your data or Wi-Fi, then try again.')
+    err.network = true // nothing came back: safe to keep and send again later
+    throw err
   } finally {
     clearTimeout(timer)
   }
@@ -70,7 +72,11 @@ export async function api(path, { method = 'GET', body, form, raw, headers: extr
       setToken(null)
       throw new Error(STATUS_HELP[401])
     }
-    throw new Error(errorMessage(data, res.status))
+    const err = new Error(errorMessage(data, res.status))
+    err.status = res.status
+    // The server or the hosting gateway is briefly unavailable: also worth sending again later.
+    if ([502, 503, 504].includes(res.status)) err.network = true
+    throw err
   }
   return data
 }
