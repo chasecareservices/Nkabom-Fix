@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AlertTriangle, Camera, Check, CheckCircle2, ClipboardPen, Copy, LocateFixed, Lock, MapPin, Plus, Search, Send, UserRoundCheck, X,
+  AlertTriangle, Camera, Check, CheckCircle2, ClipboardPen, CloudOff, Copy, LocateFixed, Lock, MapPin, Plus, Search, Send,
+  UserRoundCheck, X,
 } from 'lucide-react'
 import { api, submitReport } from '../api.js'
+import { offlineSupported, queueReport, randomId } from '../offline.js'
 import { CategoryIcon } from '../components/ui.jsx'
 
 const EMPTY = {
@@ -29,12 +31,14 @@ export default function ReportForm({ mode }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
+  const [queued, setQueued] = useState(false)
   const [locating, setLocating] = useState(false)
   const [copied, setCopied] = useState(false)
   const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo])
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
   useEffect(() => {
+    // Without signal these come from the copy saved on the phone (see public/sw.js).
     api('/config/categories').then(setCats).catch((e) => setError(e.message))
     api('/config/zones').then((z) => {
       setZones(z)
@@ -81,19 +85,57 @@ export default function ReportForm({ mode }) {
       data.consent_given = Boolean(f.reporter_contact) && f.consent
       if (!f.latitude && f.zone_code) data.zone_code = f.zone_code
     }
-    setBusy(true)
-    try {
-      setResult(await submitReport(steward ? '/steward/reports' : '/reports', data, photo))
+    // Same id if it is sent again later: the server keeps the report once.
+    data.client_ref = randomId('r')
+    const path = steward ? '/steward/reports' : '/reports'
+    const reset = () => {
       setF({ ...EMPTY, zone_code: f.zone_code })
       setPhoto(null)
+    }
+    const keepForLater = async () => {
+      const label = cats.find((c) => c.code === f.category_code)?.name || 'Report'
+      await queueReport(path, data, photo, label)
+      reset()
+      setQueued(true)
+      window.scrollTo(0, 0)
+    }
+    setBusy(true)
+    try {
+      if (offlineSupported && navigator.onLine === false) await keepForLater()
+      else {
+        setResult(await submitReport(path, data, photo))
+        reset()
+      }
     } catch (err) {
-      setError(err.message)
+      if (err.network && offlineSupported) {
+        try { await keepForLater() } catch { setError(err.message) }
+      } else setError(err.message)
     } finally {
       setBusy(false)
     }
   }
 
   const copy = () => navigator.clipboard?.writeText(result.tracking_id).then(() => setCopied(true))
+
+  if (queued) {
+    return (
+      <section className="narrow">
+        <div className="card" style={{ textAlign: 'center' }}>
+          <span className="icon-chip" style={{ margin: '0 auto 1rem', width: 64, height: 64, borderRadius: 20 }}>
+            <CloudOff size={32} />
+          </span>
+          <h1>Saved on your phone</h1>
+          <p className="muted">There’s no signal right now, so your report is waiting on this phone. It will be sent
+            automatically as soon as you’re back online. You don’t need to fill in the form again.</p>
+          <p className="small muted">Your tracking number will appear at the top of this website once it has been sent.
+            Open Nkabom Fix again when you have signal if you close the page.</p>
+          <div className="row wrap" style={{ justifyContent: 'center', marginTop: '1.25rem' }}>
+            <button onClick={() => setQueued(false)}><Plus size={18} /> Report another problem</button>
+          </div>
+        </div>
+      </section>
+    )
+  }
 
   if (result) {
     return (

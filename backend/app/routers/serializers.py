@@ -6,7 +6,7 @@ from ..schemas import (AttachmentOut, CategoryOut, EventOut, FeedbackOut, MicroF
                        TicketSummary)
 from ..services import partners
 from ..services.tickets import allowed_transitions
-from ..services.triage import aware, unique_confirmations
+from ..services.triage import affected_count, aware, unique_confirmations
 
 DUE_SOON = timedelta(hours=24)
 HIDDEN = "Hidden: oversight users see problem type, area and progress, not what residents wrote."
@@ -65,6 +65,7 @@ def _summary_fields(t: Ticket, user: User | None = None) -> dict:
         partner_reference=t.partner_reference,
         is_test=bool(t.is_test),
         stage_alerts=list(t.stage_alerts or []),
+        affected=affected_count(t),
     )
 
 

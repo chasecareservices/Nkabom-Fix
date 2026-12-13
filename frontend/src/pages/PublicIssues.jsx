@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import {
-  CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Globe2, Inbox, ShieldCheck, Smile, Users,
+  CalendarRange, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Globe2, HandHeart, Inbox, ShieldCheck, Smile, Users,
 } from 'lucide-react'
 import { api } from '../api.js'
+import { backedRefs, deviceId, setBacked } from '../offline.js'
 import { CategoryIcon, Empty, Loading, PageHead, StatusPill } from '../components/ui.jsx'
 
 function WeeklySummary() {
@@ -59,10 +60,55 @@ function WeeklySummary() {
 
 const FILTERS = [['', 'All'], ['open', 'Open'], ['closed', 'Fixed']]
 
+const people = (n) => `${n} ${n === 1 ? 'person' : 'people'}`
+
+/** "This affects me too": one tap per phone per problem. Tap again to take it back. */
+function AffectedCell({ row, backed, onChange }) {
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const total = row.confirmations + row.affected
+  const toggle = async () => {
+    setBusy(true)
+    setMsg('')
+    try {
+      const res = await api(`/public/issues/${encodeURIComponent(row.ref)}/affected`, {
+        method: 'POST', body: { device_id: deviceId(), affected: !backed },
+      })
+      onChange(row.ref, !backed, res.affected)
+    } catch (e) {
+      setMsg(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="affected-cell">
+      <span className="affected-count" title={`${people(row.confirmations)} reported it · ${people(row.affected)} said it affects them too`}>
+        <Users size={14} style={{ verticalAlign: '-2px', color: 'var(--muted)' }} /> {total}
+      </span>
+      {row.is_open && (
+        <button type="button" className={`small affect ${backed ? 'on' : ''}`} onClick={toggle} disabled={busy}
+          aria-pressed={backed}
+          aria-label={backed ? `You said this ${row.category.toLowerCase()} affects you. Tap to undo.` : `This ${row.category.toLowerCase()} affects me too`}>
+          {backed ? <><Check size={15} /> Affects me</> : <><HandHeart size={15} /> Affects me too</>}
+        </button>
+      )}
+      {msg && <span className="small error" role="alert">{msg}</span>}
+    </div>
+  )
+}
+
 export default function PublicIssues() {
   const [rows, setRows] = useState(null)
   const [filter, setFilter] = useState('')
   const [error, setError] = useState('')
+  const [backed, setBackedState] = useState(backedRefs)
+
+  const onAffected = (ref, on, count) => {
+    setBacked(ref, on)
+    setBackedState(backedRefs())
+    setRows((rs) => rs.map((r) => (r.ref === ref ? { ...r, affected: count } : r)))
+  }
 
   useEffect(() => {
     api(`/public/issues${filter ? `?status=${filter}` : ''}`).then(setRows).catch((e) => setError(e.message))
@@ -74,6 +120,9 @@ export default function PublicIssues() {
         subtitle="What has been reported, and what has been fixed. Updated live." />
       <p className="notice gold"><ShieldCheck size={18} style={{ flexShrink: 0, marginTop: 2 }} />
         Anonymous: no names, phone numbers or exact household locations. Locations are rounded to about 100 m.</p>
+      <p className="notice small" style={{ marginTop: '0.75rem' }}><HandHeart size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+        <span>Is one of these problems affecting you too? Tap <strong>Affects me too</strong> instead of reporting it again.
+          It moves the problem up the list. No name or number needed.</span></p>
       <div style={{ height: '1rem' }} />
       <WeeklySummary />
 
@@ -89,15 +138,15 @@ export default function PublicIssues() {
       {rows === null ? <Loading /> : (
         <div className="table-wrap responsive">
           <table>
-            <thead><tr><th>Issue</th><th>Approx. location</th><th>Status</th><th>Reported</th><th>Reports</th></tr></thead>
+            <thead><tr><th>Issue</th><th>Approx. location</th><th>Status</th><th>Reported</th><th>People affected</th></tr></thead>
             <tbody>
-              {rows.map((r, i) => (
-                <tr key={i}>
+              {rows.map((r) => (
+                <tr key={r.ref}>
                   <td data-label=""><span className="cat-cell"><CategoryIcon code={r.category_code} chip small />{r.category}</span></td>
                   <td data-label="Location">{r.approximate_location || r.zone}</td>
                   <td data-label="Status"><StatusPill status={r.status_code} label={r.status} /></td>
                   <td data-label="Reported" className="nowrap">{r.reported_on}</td>
-                  <td data-label="Reports"><span title="People who reported it"><Users size={14} style={{ verticalAlign: '-2px', color: 'var(--muted)' }} /> {r.confirmations}</span></td>
+                  <td data-label="Affected"><AffectedCell row={r} backed={backed.has(r.ref)} onChange={onAffected} /></td>
                 </tr>
               ))}
             </tbody>

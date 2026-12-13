@@ -81,6 +81,7 @@ export default function TicketDetail() {
                   target="_blank" rel="noreferrer"><MapPin size={13} style={{ verticalAlign: '-1px' }} /> {t.latitude.toFixed(5)}, {t.longitude.toFixed(5)}</a></>
               )}</dd>
               <dt>Reports</dt><dd>{t.confirmations} {t.confirmations === 1 ? 'person' : 'people'}</dd>
+              {t.affected > 0 && <><dt>Affects them too</dt><dd>{t.affected} {t.affected === 1 ? 'neighbour' : 'neighbours'} <span className="muted small">(tapped on the public page)</span></dd></>}
               <dt>Priority</dt><dd><strong>{t.priority_score}</strong> <span className="muted small">{t.priority_reason}</span></dd>
               <dt>Assigned to</dt><dd>{t.assigned_organization_name || <span className="muted">Unassigned</span>}{t.resolution_track && <span className="badge">Track {t.resolution_track}</span>}</dd>
               <dt>Repair target</dt><dd className={`sla sla-${t.sla_state}`}>{SLA_LABELS[t.sla_state]}{t.sla_due_at && <span style={{ fontWeight: 500 }}> · {fmtDate(t.sla_due_at)}</span>}

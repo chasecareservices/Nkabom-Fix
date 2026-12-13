@@ -83,14 +83,16 @@ export default function TicketMap({ tickets }) {
     for (const t of tickets) {
       if (t.latitude == null) continue
       const color = COLOR[bucket(t)]
-      const radius = Math.min(14, 6 + (t.confirmations - 1) * 2) // more confirmations → bigger dot
+      const people = t.confirmations + (t.affected || 0)
+      const radius = Math.min(14, 6 + (people - 1) * 2) // more people affected → bigger dot
       L.circleMarker([t.latitude, t.longitude], { radius, color: '#fff', weight: 1.5, fillColor: color, fillOpacity: 0.9 })
         .bindPopup(
           `<strong><a href="/staff/tickets/${t.id}" data-ticket="${t.id}">${esc(t.public_tracking_id)}</a></strong><br>` +
           `${esc(t.category.name)}<br>${esc(STATUS_LABELS[t.status])}` +
           (t.assigned_organization_name ? `<br>${esc(t.assigned_organization_name)}` : '') +
           (['on_track', 'due_soon', 'overdue'].includes(t.sla_state) ? `<br>${esc(dueText(t.sla_due_at))}` : '') +
-          `<br><span style="color:#5d6b66">${t.confirmations} report(s)</span>`,
+          `<br><span style="color:#5d6b66">${t.confirmations} report(s)` +
+          (t.affected ? ` · ${t.affected} affected too` : '') + '</span>',
         )
         .addTo(g)
       bounds.extend([t.latitude, t.longitude])

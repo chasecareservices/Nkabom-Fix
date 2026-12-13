@@ -3,6 +3,7 @@ import json
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import ValidationError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..adapters.messaging import handle_message
@@ -11,7 +12,7 @@ from ..models import Attachment, Channel, Role, User
 from ..ratelimit import public_rate_limit
 from ..schemas import IntakeOut, MessageIn, MessageOut, ReportIn, StewardReportIn
 from ..security import require_roles
-from ..services.tickets import IntakeResult, NormalizedReport, submit_report
+from ..services.tickets import IntakeResult, NormalizedReport, report_by_client_ref, submit_report
 from ..storage import save_upload
 
 router = APIRouter(tags=["intake"])
@@ -49,13 +50,35 @@ def _out(result: IntakeResult) -> IntakeOut:
     return IntakeOut(tracking_id=tid, attached_to_existing=result.attached, status=result.ticket.status, message=msg)
 
 
+def _already_sent(db: Session, client_ref: str | None) -> IntakeOut | None:
+    """The same report sent again (offline queue, or the answer was lost on a weak connection)."""
+    report = report_by_client_ref(db, client_ref)
+    if report is None:
+        return None
+    return _out(IntakeResult(report.ticket, report, report.attached_as_confirmation))
+
+
+def _submit(db: Session, data: NormalizedReport) -> IntakeResult | IntakeOut:
+    try:
+        return submit_report(db, data)
+    except IntegrityError:
+        # Two copies of one report arrived at once and the other was stored first.
+        db.rollback()
+        again = _already_sent(db, data.client_ref)
+        if again is None:
+            raise
+        return again
+
+
 @router.post("/reports", response_model=IntakeOut, dependencies=[Depends(public_rate_limit)])
 def resident_report(data: str = Form(..., description="JSON-encoded ReportIn"),
                     photo: UploadFile | None = File(default=None), db: Session = Depends(get_db)):
     """Resident web form (no account needed)."""
     body: ReportIn = _parse(ReportIn, data)
+    if (done := _already_sent(db, body.client_ref)) is not None:
+        return done
     stored = _store_photo(photo)
-    result = submit_report(db, NormalizedReport(
+    result = _submit(db, NormalizedReport(
         category_code=body.category_code, description=body.description, source_channel=Channel.web,
         latitude=body.latitude, longitude=body.longitude, location_text=body.location_text,
         # Coordinates decide the area when they are shared; the area picker only counts without them.
@@ -63,7 +86,10 @@ def resident_report(data: str = Form(..., description="JSON-encoded ReportIn"),
         reporter_contact=body.reporter_contact,
         contact_preference=body.contact_preference if body.consent_given else "none",
         consent_status="given" if body.consent_given else ("declined" if body.reporter_contact else "not_recorded"),
+        client_ref=body.client_ref,
     ))
+    if isinstance(result, IntakeOut):
+        return result
     _attach_photo(db, result, stored, None)
     return _out(result)
 
@@ -74,14 +100,18 @@ def steward_report(data: str = Form(..., description="JSON-encoded StewardReport
                    user: User = Depends(require_roles(Role.steward, Role.coordinator))):
     """Proxy report: the steward is recorded as submitter, not as the affected resident."""
     body: StewardReportIn = _parse(StewardReportIn, data)
+    if (done := _already_sent(db, body.client_ref)) is not None:
+        return done
     stored = _store_photo(photo)
-    result = submit_report(db, NormalizedReport(
+    result = _submit(db, NormalizedReport(
         category_code=body.category_code, description=body.description, source_channel=Channel.steward,
         latitude=body.latitude, longitude=body.longitude, location_text=body.location_text,
         zone_code=body.zone_code, reporter_contact=body.reporter_contact,
         contact_preference=body.contact_preference if body.consent_recorded == "given" else "none",
-        consent_status=body.consent_recorded, submitted_by=user,
+        consent_status=body.consent_recorded, submitted_by=user, client_ref=body.client_ref,
     ))
+    if isinstance(result, IntakeOut):
+        return result
     _attach_photo(db, result, stored, user)
     return _out(result)
 
