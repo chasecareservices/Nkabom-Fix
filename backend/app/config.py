@@ -83,6 +83,19 @@ class Settings:
     # Used to turn local numbers (0244...) into international format (233244...).
     default_country_code: str = os.getenv("DEFAULT_COUNTRY_CODE", "233")
 
+    # --- SMS through SMS Gate (an Android phone as the SMS sender, https://sms-gate.app).
+    # Cloud mode: the username and password shown in the app under "Cloud server". Empty = no SMS sent.
+    sms_gate_url: str = os.getenv("SMS_GATE_URL", "https://api.sms-gate.app/3rdparty/v1").rstrip("/")
+    sms_gate_username: str = os.getenv("SMS_GATE_USERNAME", "")
+    sms_gate_password: str = os.getenv("SMS_GATE_PASSWORD", "")
+
+    # --- Email over SMTP (the same settings Nodemailer would use: Gmail app password, Zoho, Brevo...).
+    smtp_host: str = os.getenv("SMTP_HOST", "")
+    smtp_port: int = int(os.getenv("SMTP_PORT", "587"))  # 587 = STARTTLS, 465 = SSL
+    smtp_username: str = os.getenv("SMTP_USERNAME", "")
+    smtp_password: str = os.getenv("SMTP_PASSWORD", "")
+    smtp_from: str = os.getenv("SMTP_FROM", "")  # e.g. "Nkabom Fix <hello@example.com>"
+
     # --- Google Cloud Translation (v2, API key). Empty = no translation (English only).
     google_translate_api_key: str = os.getenv("GOOGLE_TRANSLATE_API_KEY", "")
     default_language: str = "en"
@@ -90,6 +103,14 @@ class Settings:
     @property
     def whatsapp_enabled(self) -> bool:
         return bool(self.whatsapp_token and self.whatsapp_phone_number_id)
+
+    @property
+    def sms_enabled(self) -> bool:
+        return bool(self.sms_gate_username and self.sms_gate_password)
+
+    @property
+    def email_enabled(self) -> bool:
+        return bool(self.smtp_host and (self.smtp_from or self.smtp_username))
 
     @property
     def translation_enabled(self) -> bool:

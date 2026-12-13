@@ -168,6 +168,35 @@ You need a Meta Business account, an app with the **WhatsApp** product, and a ph
 
 Meta re-sends webhook calls it thinks failed. Each message ID is processed only once.
 
+## 3a. SMS (SMS Gate) and email (SMTP)
+
+Messages to phone numbers go by WhatsApp when it is set up. When WhatsApp is not set up, or a WhatsApp send fails, they go by **SMS** instead. Fixers who give an email address also get their approval and job messages by **email**.
+
+**SMS Gate** uses an Android phone with a SIM card to send the texts (https://sms-gate.app):
+
+1. Install **SMS Gateway for Android** on a phone with airtime or an SMS bundle. Keep it charged and online, and turn on **Start on boot**.
+2. Turn on **Cloud server**. The app shows a **Username** and **Password**.
+3. In Vercel → Settings → Environment Variables (Production), add:
+   - `SMS_GATE_USERNAME`: the username
+   - `SMS_GATE_PASSWORD`: the password
+4. Redeploy. `/api/health` shows `"sms": true`.
+
+Each text is sent from that phone's SIM, so the cost is your normal SMS rate. Never share the username or password in chats or screenshots. If they were shared, change the password in the app and update Vercel.
+
+**Email over SMTP.** These are the same settings Nodemailer would use:
+
+| Variable | Gmail example | Notes |
+| --- | --- | --- |
+| `SMTP_HOST` | `smtp.gmail.com` | Zoho: `smtp.zoho.com`. Brevo: `smtp-relay.brevo.com` |
+| `SMTP_PORT` | `587` | 587 uses STARTTLS. 465 uses SSL |
+| `SMTP_USERNAME` | your Gmail address | |
+| `SMTP_PASSWORD` | a Gmail **App password** | Google Account → Security → 2-Step Verification → App passwords. Not your normal password |
+| `SMTP_FROM` | `Nkabom Fix <you@gmail.com>` | Must be an address the account is allowed to send from |
+
+Redeploy. `/api/health` shows `"email": true`.
+
+Every message is listed in the outbox (Staff → **Messages**) with its channel and whether it was sent. A failed send keeps the reason, for example a wrong password, but never the password itself.
+
 ## 4. Google Translate
 
 **Messages and reports (Cloud Translation API).**

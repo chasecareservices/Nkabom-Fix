@@ -5,7 +5,7 @@ import { api } from '../../api.js'
 import { SkillIcon, loadSkills } from './common.jsx'
 
 const EMPTY = {
-  name: '', phone: '', password: '', skills: [], zone_ids: [], area_text: '', bio: '', momo_number: '',
+  name: '', phone: '', email: '', password: '', skills: [], zone_ids: [], area_text: '', bio: '', momo_number: '',
   momo_network: '', id_type: '', id_last4: '', public_profile: true, agree_terms: false,
 }
 
@@ -32,7 +32,7 @@ export default function FixerJoin() {
     setBusy(true)
     try {
       const body = { ...f }
-      for (const k of ['momo_number', 'momo_network', 'id_type', 'id_last4', 'area_text', 'bio']) if (!body[k]) body[k] = null
+      for (const k of ['momo_number', 'momo_network', 'id_type', 'id_last4', 'area_text', 'bio', 'email']) if (!body[k]) body[k] = null
       setDone(await api('/hire/fixers/signup', { method: 'POST', body }))
     } catch (err) { setError(err.message) } finally { setBusy(false) }
   }
@@ -75,6 +75,8 @@ export default function FixerJoin() {
             <label>Full name<input value={f.name} onChange={set('name')} maxLength={120} autoComplete="name" /></label>
             <label>Phone number (WhatsApp)<input value={f.phone} onChange={set('phone')} inputMode="tel" maxLength={30} autoComplete="tel" placeholder="e.g. 024 123 4567" /></label>
           </div>
+          <label>Email <span className="optional">(optional: we also email you when you are approved and about jobs)</span>
+            <input type="email" value={f.email} onChange={set('email')} maxLength={200} autoComplete="email" inputMode="email" placeholder="e.g. kofi@gmail.com" /></label>
           <label>Password<input type="password" value={f.password} onChange={set('password')} autoComplete="new-password" minLength={12} />
             <span className="hint">At least 12 characters. You sign in with your phone number and this password.</span></label>
         </fieldset>

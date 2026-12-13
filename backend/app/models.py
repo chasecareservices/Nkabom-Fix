@@ -360,6 +360,8 @@ class FixerProfile(Base):
     public_profile: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
     years_experience: Mapped[int | None] = mapped_column(Integer)
     languages: Mapped[str | None] = mapped_column(String(200))  # e.g. "English, Twi, Ga"
+    # Optional: approval and account messages are also emailed here (fixers sign in with their phone).
+    email: Mapped[str | None] = mapped_column(String(200))
     # pending -> approved | rejected; approved <-> paused
     approval_status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))

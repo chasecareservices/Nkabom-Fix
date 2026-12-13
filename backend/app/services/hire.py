@@ -178,9 +178,17 @@ def tell_customer(db: Session, job: ServiceJob, template: str, **ctx) -> None:
           recipient=decrypt_contact(job.customer_contact_encrypted), code=job.code, **ctx)
 
 
+# Fixer messages that are also emailed when the fixer gave an email address and email is set up.
+EMAIL_COPY = {"fixer_approved", "fixer_status", "job_offer", "quote_accepted", "job_cancelled_fixer", "dispute_settled"}
+
+
 def tell_user(db: Session, user: User, template: str, audience: str = "fixer", **ctx) -> None:
     channel, recipient = notify.staff_alert_route(user)
     _send(db, template, audience=audience, channel=channel, recipient=recipient, **ctx)
+    if audience == "fixer" and template in EMAIL_COPY and settings.email_enabled and channel != "email":
+        profile = db.scalar(select(FixerProfile).where(FixerProfile.user_id == user.id))
+        if profile and profile.email:
+            _send(db, template, audience=audience, channel="email", recipient=profile.email, **ctx)
 
 
 def tell_coordinators(db: Session, template: str, **ctx) -> None:
