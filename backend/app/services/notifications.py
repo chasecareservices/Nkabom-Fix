@@ -34,9 +34,15 @@ TEMPLATES: dict[str, str] = {
     ),
     "ticket_reopened": "{tracking_id} has been reopened and will be reviewed again.",
     "ticket_rejected": "{tracking_id} could not be actioned: {note}",
-    "responder_assigned": "New job {tracking_id}: {category} at {location}. Due {due}. {link}",
+    "responder_assigned": (
+        "New job {tracking_id}: {category} at {location}. Due {due}. "
+        "Reply ACCEPT {tracking_id} to take it, or DECLINE {tracking_id} and a reason. {link}"
+    ),
     "coordinator_reopen_request": "Resident asked to reopen {tracking_id} ({category}). Please review. {link}",
-    "sla_reminder": "Reminder: job {tracking_id} ({category} at {location}) is due {due}. {link}",
+    "sla_reminder": (
+        "Reminder: job {tracking_id} ({category} at {location}) is due {due}. "
+        "When finished, send a photo with the caption DONE {tracking_id}. {link}"
+    ),
     "sla_overdue_responder": "OVERDUE: job {tracking_id} ({category} at {location}) passed its deadline ({due}). {link}",
     "sla_overdue_coordinator": (
         "Escalation: {tracking_id} ({category}) assigned to {organization} is overdue (due {due}). {link}"

@@ -86,6 +86,8 @@ Test coordinates inside the placeholder zone: `5.5600, -0.2000`.
 
 - **Intake**: resident web form (photo, geolocation or landmark, optional contact with consent),
   steward proxy form, and a menu-driven mock messaging channel (WhatsApp/USSD/SMS simulation at `/chat`).
+  On real WhatsApp, residents can also send up to 3 photos with a report (a photo can start a report, and its
+  caption can be the description). Voice notes are not supported yet.
   All channels produce one normalized report, so real providers plug in without touching ticket logic.
 - **Tickets**: non-guessable tracking IDs (`NKF-XXXXXXXX`), the 10 required statuses, full event history,
   internal notes, attachments, role-checked status transitions.
@@ -100,7 +102,14 @@ Test coordinates inside the placeholder zone: `5.5600, -0.2000`.
   Residents can ask to reopen a closed ticket from the tracking page or by replying `REOPEN <ID>`.
 - **Track B micro-fix**: budget cap, funding source, evidence requirements; cost over cap is refused;
   funds marked released only after verification.
-- **Notifications**: templated messages into an outbox with a mock provider (staff page: *Messages*).
+- **Notifications**: every message is kept in an outbox (staff page: *Messages*). Residents get updates on
+  WhatsApp when it is configured; fixers, coordinators and oversight get job alerts, reminders and escalations
+  on WhatsApp. Without WhatsApp settings, messages stay in the outbox (mock provider).
+- **Fixers reply on WhatsApp** instead of signing in: `JOBS`, `ACCEPT <ID>`, `DECLINE <ID> <reason>`,
+  `START <ID>`, `INFO <ID> <question>`, `DONE <ID>`. A photo with the job ID as caption is saved as evidence;
+  a photo captioned `DONE <ID>` also marks the job done. Only numbers set for active responders and coordinators
+  in *Settings → Users* can do this, and only on their own team's jobs; every change is recorded in the job
+  history as made by that person via WhatsApp. Other numbers get the normal resident menu.
 - **Dashboard**: pilot scorecard metrics, filters, anonymized CSV export.
 - **Map view** of the ticket queue (same filters): dots coloured by urgency (overdue, due soon, needs triage,
   in progress, awaiting verification, closed), sized by number of reports, with zone boundaries. Street
@@ -111,7 +120,9 @@ Test coordinates inside the placeholder zone: `5.5600, -0.2000`.
 - **Resident satisfaction**: after verified closure, residents rate the fix 1–5 on the tracking page or by
   replying `RATE <ID> <1-5>`; the dashboard shows average rating, % satisfied and response rate.
 - **Privacy & security**: reporter contacts encrypted at rest and only revealed through an audit-logged
-  coordinator endpoint; role-based access enforced on the server; upload type/size/signature checks;
+  coordinator endpoint; stewards see only the reports they submitted; oversight sees problem type, area and
+  progress but not what residents wrote or their photos; residents can reply `STOP` to erase their number and end
+  updates; role-based access enforced on the server; upload type/size/signature checks;
   rate limits on public endpoints.
 
 ## Pilot setup (Settings page)

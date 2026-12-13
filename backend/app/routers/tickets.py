@@ -42,7 +42,7 @@ from ..services import tickets as svc
 from ..services.triage import aware, duplicate_candidates, refresh_priority
 from .. import storage
 from ..storage import save_upload
-from .serializers import event_out, sla_state, ticket_detail, ticket_summary
+from .serializers import event_out, residents_hidden, sla_state, ticket_detail, ticket_summary
 
 router = APIRouter(tags=["tickets"])
 
@@ -56,6 +56,9 @@ def _load(db: Session, ticket_id: int, user: User) -> Ticket:
         raise HTTPException(404, "Ticket not found")
     if user.role == Role.responder and t.assigned_organization_id != user.organization_id:
         # Responders only see their own organization's work.
+        raise HTTPException(404, "Ticket not found")
+    if user.role == Role.steward and not any(r.submitted_by_user_id == user.id for r in t.reports):
+        # Stewards only see the reports they submitted for residents.
         raise HTTPException(404, "Ticket not found")
     return t
 
@@ -72,6 +75,8 @@ def list_tickets(status: str | None = None, zone_id: int | None = None, category
     query = select(Ticket).where(Ticket.merged_into_id.is_(None))
     if user.role == Role.responder:
         query = query.where(Ticket.assigned_organization_id == user.organization_id)
+    if user.role == Role.steward:
+        query = query.where(Ticket.reports.any(Report.submitted_by_user_id == user.id))
     if status:
         query = query.where(Ticket.status.in_(status.split(",")))
     if active_only:
@@ -87,10 +92,13 @@ def list_tickets(status: str | None = None, zone_id: int | None = None, category
                                 Ticket.assigned_organization_id == user.organization_id))
     if q:
         like = f"%{q.strip()}%"
-        query = query.where(or_(Ticket.public_tracking_id.ilike(like), Ticket.description.ilike(like),
-                                Ticket.location_text.ilike(like)))
+        if residents_hidden(user):  # searching the hidden text would reveal it
+            query = query.where(Ticket.public_tracking_id.ilike(like))
+        else:
+            query = query.where(or_(Ticket.public_tracking_id.ilike(like), Ticket.description.ilike(like),
+                                    Ticket.location_text.ilike(like)))
     rows = db.scalars(query.order_by(Ticket.priority_score.desc(), Ticket.created_at.desc()).limit(min(limit, 500))).all()
-    out = [ticket_summary(t) for t in rows]
+    out = [ticket_summary(t, user) for t in rows]
     if sla:
         out = [t for t in out if t.sla_state in sla.split(",")]
     return out
@@ -210,7 +218,7 @@ def download_attachment(ticket_id: int, attachment_id: int, db: Session = Depend
                         user: User = Depends(ANY_STAFF)):
     t = _load(db, ticket_id, user)
     a = db.get(Attachment, attachment_id)
-    if not a or a.ticket_id != t.id:
+    if not a or a.ticket_id != t.id or (residents_hidden(user) and a.kind != "evidence"):
         raise HTTPException(404, "Attachment not found")
     disposition = "attachment; filename*=UTF-8''" + quote(a.original_name or "file")
     return Response(storage.read_file(a.storage_key), media_type=a.content_type,

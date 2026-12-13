@@ -27,16 +27,20 @@ _SIGNATURES = {
 }
 
 
-def validate_upload(file: UploadFile) -> tuple[bytes, str]:
-    ctype = file.content_type or ""
+def validate_bytes(data: bytes, ctype: str) -> tuple[bytes, str]:
+    """Check type, size and content signature of a file from any source (website upload, WhatsApp)."""
+    ctype = (ctype or "").split(";")[0].strip().lower()
     if ctype not in ALLOWED:
         raise HTTPException(400, "Only JPEG, PNG, WebP images or PDF documents are accepted")
-    data = file.file.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:
         raise HTTPException(400, f"File too large (max {settings.max_upload_bytes // (1024 * 1024)} MB)")
     if not any(data.startswith(sig) for sig in _SIGNATURES[ctype]):
         raise HTTPException(400, "The file content does not match its type")
     return data, ctype
+
+
+def validate_upload(file: UploadFile) -> tuple[bytes, str]:
+    return validate_bytes(file.file.read(settings.max_upload_bytes + 1), file.content_type or "")
 
 
 class LocalStorage:
@@ -91,6 +95,13 @@ class SupabaseStorage:
 
 
 backend = SupabaseStorage() if settings.storage_backend == "supabase" else LocalStorage()
+
+
+def save_bytes(data: bytes, ctype: str) -> tuple[str, str]:
+    data, ctype = validate_bytes(data, ctype)
+    key = f"{uuid.uuid4().hex}{ALLOWED[ctype]}"
+    backend.put(key, data, ctype)
+    return key, ctype
 
 
 def save_upload(file: UploadFile) -> tuple[str, str]:
