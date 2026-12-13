@@ -68,6 +68,7 @@ class ReportIn(BaseModel):
     location_text: str | None = Field(default=None, max_length=300)
     reporter_contact: str | None = Field(default=None, max_length=200)
     contact_preference: str | None = Field(default=None, pattern="^(sms|whatsapp|email|none)$")
+    zone_code: str | None = Field(default=None, max_length=20)  # the area, when no coordinates are shared
     consent_given: bool = False
 
 

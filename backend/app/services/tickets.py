@@ -28,7 +28,7 @@ from ..models import (
 from ..security import encrypt_contact, reporter_reference
 from . import notifications as notify
 from . import translation
-from .triage import Candidate, aware, duplicate_candidates, find_zone, public_location, refresh_priority
+from .triage import Candidate, aware, duplicate_candidates, find_zone, public_location, refresh_priority, zone_area
 
 # Unambiguous alphabet (no 0/O/1/I/L). 8 chars ≈ 10^12 combinations → not enumerable.
 _ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
@@ -107,13 +107,15 @@ def submit_report(db: Session, data: NormalizedReport) -> IntakeResult:
             bad(f"Unknown zone '{data.zone_code}'")
     if zone is None:
         zone = find_zone(db, data.latitude, data.longitude)
-    if zone is None:
-        # Single-zone pilot: fall back to the only active zone; otherwise ask the reporter.
+    area_unknown = False
+    if zone is None and data.latitude is None:
+        # A landmark alone cannot be placed on the map: file it under the pilot area (the smallest
+        # active zone) and leave it in needs_review so a coordinator checks where it really is.
         active = db.scalars(select(Zone).where(Zone.active.is_(True))).all()
-        if len(active) == 1 and data.latitude is None:
-            zone = active[0]
-        else:
-            bad("That location is outside the area we cover (Ghana and the rest of Africa)")
+        zone = min(active, key=lambda z: zone_area(z.boundary_geometry), default=None)
+        area_unknown = len(active) > 1
+    if zone is None:
+        bad("That location is outside the area we cover (Ghana and the rest of Africa)")
 
     description, language, original = data.description.strip(), data.language, data.original_description
     if language is None and original is None:
@@ -168,7 +170,7 @@ def submit_report(db: Session, data: NormalizedReport) -> IntakeResult:
         zone_id=zone.id,
         source_channel=data.source_channel,
         privacy_level="sensitive" if category.sensitive else "standard",
-        status=S.needs_review if candidates else S.new,
+        status=S.needs_review if candidates or area_unknown else S.new,
         possible_duplicate=bool(candidates),
         severity=category.default_severity,
     )
