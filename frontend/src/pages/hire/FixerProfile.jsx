@@ -21,7 +21,7 @@ export default function FixerProfile() {
       setMe(m)
       setF({ skills: m.skills, zone_ids: m.zone_ids, area_text: m.area_text || '', bio: m.bio || '', alert_phone: m.alert_phone || '',
         momo_number: '', momo_network: m.momo_network || '', public_profile: !!m.public_profile,
-        years_experience: m.years_experience ?? '', languages: m.languages || '' })
+        years_experience: m.years_experience ?? '', languages: m.languages || '', email: m.email || '' })
     }).catch((e) => setError(e.message))
   }, [])
   if (!f) return error ? <p className="error" role="alert">{error}</p> : <Loading />
@@ -33,7 +33,7 @@ export default function FixerProfile() {
     setBusy(true); setMsg(''); setError('')
     try {
       const body = { ...f }
-      for (const k of ['alert_phone', 'momo_number', 'momo_network', 'area_text', 'bio', 'languages']) if (!body[k]) body[k] = null
+      for (const k of ['alert_phone', 'momo_number', 'momo_network', 'area_text', 'bio', 'languages', 'email']) if (!body[k]) body[k] = null
       body.years_experience = body.years_experience === '' ? null : Number(body.years_experience)
       setMe(await api('/hire/fixer/me', { method: 'PUT', body }))
       setF({ ...f, momo_number: '' })
@@ -86,6 +86,8 @@ export default function FixerProfile() {
         </fieldset>
         <fieldset>
           <legend>Phone and payouts</legend>
+          <label>Email for account and job messages <span className="optional">(optional)</span>
+            <input type="email" value={f.email} onChange={set('email')} maxLength={200} autoComplete="email" inputMode="email" /></label>
           <label>WhatsApp number for job alerts <span className="optional">(if different from {me.phone})</span>
             <input value={f.alert_phone} onChange={set('alert_phone')} inputMode="tel" maxLength={30} /></label>
           <div className="grid-2">

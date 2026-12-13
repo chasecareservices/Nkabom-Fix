@@ -87,6 +87,8 @@ def health():
         "status": "ok" if database == "ok" else "degraded",
         "database": database,
         "whatsapp": settings.whatsapp_enabled,
+        "sms": settings.sms_enabled,
+        "email": settings.email_enabled,
         "translation": settings.translation_enabled,
         "storage": settings.storage_backend,
     }

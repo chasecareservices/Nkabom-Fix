@@ -77,7 +77,10 @@ export default function ReportForm({ mode }) {
       contact_preference: f.reporter_contact ? f.contact_preference : null,
     }
     if (steward) Object.assign(data, { zone_code: f.zone_code, consent_recorded: f.consent_recorded })
-    else data.consent_given = Boolean(f.reporter_contact) && f.consent
+    else {
+      data.consent_given = Boolean(f.reporter_contact) && f.consent
+      if (!f.latitude && f.zone_code) data.zone_code = f.zone_code
+    }
     setBusy(true)
     try {
       setResult(await submitReport(steward ? '/steward/reports' : '/reports', data, photo))
@@ -174,6 +177,14 @@ export default function ReportForm({ mode }) {
             <input value={f.location_text} onChange={set('location_text')} maxLength={300}
               placeholder="e.g. behind the community clinic, near the blue kiosk" />
           </label>
+          {!steward && !f.latitude && zones.length > 1 && (
+            <label>Which area is it in? <span className="optional">(helps us send it to the right team)</span>
+              <select value={f.zone_code} onChange={set('zone_code')}>
+                <option value="">Not sure</option>
+                {zones.map((z) => <option key={z.code} value={z.code}>{z.name}</option>)}
+              </select>
+            </label>
+          )}
         </fieldset>
 
         <fieldset>

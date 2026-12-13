@@ -58,6 +58,8 @@ def resident_report(data: str = Form(..., description="JSON-encoded ReportIn"),
     result = submit_report(db, NormalizedReport(
         category_code=body.category_code, description=body.description, source_channel=Channel.web,
         latitude=body.latitude, longitude=body.longitude, location_text=body.location_text,
+        # Coordinates decide the area when they are shared; the area picker only counts without them.
+        zone_code=body.zone_code if body.latitude is None else None,
         reporter_contact=body.reporter_contact,
         contact_preference=body.contact_preference if body.consent_given else "none",
         consent_status="given" if body.consent_given else ("declined" if body.reporter_contact else "not_recorded"),

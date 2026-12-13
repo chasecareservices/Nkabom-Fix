@@ -149,6 +149,27 @@ def test_zones_cover_ghana_and_africa(client):
     assert report(client, latitude=51.5, longitude=-0.12).status_code == 400
 
 
+
+def test_landmark_only_reports_are_accepted(client):
+    """No GPS, only a landmark: the report is kept and a coordinator checks the area."""
+    coord = login(client, "coordinator")
+    zone_id = {z["code"]: z["id"] for z in client.get("/api/config/zones").json()}
+
+    def ticket(r):
+        assert r.status_code == 200, r.text
+        tid = r.json()["tracking_id"]
+        return next(t for t in client.get("/api/tickets", headers=coord).json() if t["public_tracking_id"] == tid)
+
+    t = ticket(report(client, latitude=None, longitude=None, location_text="Near Kejetia market, Kumasi"))
+    assert t["status"] == "needs_review"
+    t = ticket(report(client, latitude=None, longitude=None, location_text="Behind Adum post office", zone_code="GH",
+                      description="Streetlight off for a week"))
+    assert t["zone_id"] == zone_id["GH"]
+    # Shared coordinates decide the area, whatever the picker says.
+    t = ticket(report(client, latitude=6.69, longitude=-1.62, zone_code="GA", description="Pipe burst on the main road"))
+    assert t["zone_id"] == zone_id["GH"]
+    assert report(client, latitude=None, longitude=None, location_text="x", zone_code="NOPE").status_code == 400
+
 def test_sla_escalation(client):
     report(client)
     coord = login(client, "coordinator")

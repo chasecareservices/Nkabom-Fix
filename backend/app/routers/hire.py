@@ -48,6 +48,18 @@ def _skills(v: list[str]) -> list[str]:
     return list(dict.fromkeys(v))
 
 
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _email(v: str | None) -> str | None:
+    v = (v or "").strip().lower()
+    if not v:
+        return None
+    if not _EMAIL.match(v):
+        raise ValueError("Enter a valid email address, like name@example.com")
+    return v
+
+
 def _phone(v: str) -> str:
     phone = normalize_phone(v)
     if sum(ch.isdigit() for ch in phone) < 9:
@@ -68,7 +80,13 @@ class FixerSignupIn(BaseModel):
     id_type: Literal["ghana_card", "voter_id", "passport", "trade_cert"] | None = None
     id_last4: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{4}$")
     public_profile: bool = False
+    email: str | None = Field(default=None, max_length=200)
     agree_terms: bool
+
+    @field_validator("email")
+    @classmethod
+    def _v_email(cls, v: str | None) -> str | None:
+        return _email(v)
 
     @field_validator("skills")
     @classmethod
@@ -99,6 +117,12 @@ class FixerUpdateIn(BaseModel):
     public_profile: bool | None = None
     years_experience: int | None = Field(default=None, ge=0, le=60)
     languages: str | None = Field(default=None, max_length=200)
+    email: str | None = Field(default=None, max_length=200)
+
+    @field_validator("email")
+    @classmethod
+    def _v_email(cls, v: str | None) -> str | None:
+        return _email(v)
 
     @field_validator("skills")
     @classmethod
@@ -357,6 +381,7 @@ def profile_view(db: Session, user: User, profile: FixerProfile) -> dict:
         "id_type": profile.id_type, "id_last4": profile.id_last4, "review_note": profile.review_note,
         "id_verified": bool(profile.id_verified), "references_checked": bool(profile.references_checked),
         "public_profile": bool(profile.public_profile), **_about(db, user, profile, with_ids=True),
+        "email": profile.email,
         "created_at": _iso(profile.created_at), **svc.fixer_stats(db, user.id),
     }
 
@@ -501,7 +526,7 @@ def fixer_signup(body: FixerSignupIn, db: Session = Depends(get_db)):
     db.add(FixerProfile(user_id=user.id, skills=body.skills, zone_ids=zones, area_text=body.area_text,
                         bio=body.bio, momo_number_encrypted=encrypt_contact(momo), momo_network=body.momo_network,
                         id_type=body.id_type, id_last4=body.id_last4.upper() if body.id_last4 else None,
-                        public_profile=body.public_profile))
+                        public_profile=body.public_profile, email=body.email))
     audit(db, None, "fixer_signup", "user", user.id, f"{body.name} ({', '.join(body.skills)})")
     svc.tell_coordinators(db, "fixer_signup", name=user.name,
                           skills=", ".join(svc.SKILLS[s] for s in body.skills),
@@ -627,6 +652,7 @@ def update_profile(body: FixerUpdateIn, db: Session = Depends(get_db), user: Use
         profile.public_profile = body.public_profile
     profile.years_experience = body.years_experience
     profile.languages = (body.languages or "").strip() or None
+    profile.email = body.email
     db.commit()
     return profile_view(db, user, profile)
 

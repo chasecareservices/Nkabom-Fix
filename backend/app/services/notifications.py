@@ -1,9 +1,12 @@
 """Notification service: templates + a provider interface.
 
-Every message goes into the `notifications` outbox. WhatsApp messages go through the
-WhatsApp Cloud API when it is configured; every other channel (and WhatsApp when it is
-not configured) uses the MockProvider, which marks messages sent immediately so the
-outbox can be reviewed. Resident messages are translated into the resident's language.
+Every message goes into the `notifications` outbox. Delivery:
+- whatsapp: WhatsApp Cloud API when configured. If WhatsApp is not set up, or a send fails, and SMS is
+  set up, the message goes out as an SMS instead (the outbox row then says channel "sms").
+- sms: SMS Gate when configured.
+- email: SMTP when configured.
+Anything without a configured provider uses the MockProvider, which marks it sent so the outbox can be
+reviewed. Resident messages are translated into the resident's language.
 """
 from datetime import timedelta
 from typing import Protocol
@@ -11,7 +14,7 @@ from typing import Protocol
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..adapters import whatsapp
+from ..adapters import email as email_adapter, sms, whatsapp
 from ..config import settings
 from ..models import ConversationSession, MessageTemplate, Notification, Role, Ticket, User, utcnow
 from ..security import decrypt_contact, mask_contact, reporter_reference
@@ -77,14 +80,27 @@ def whatsapp_session(db: Session, raw_recipient: str | None) -> ConversationSess
                                                        ConversationSession.sender_reference == ref))
 
 
+def _is_phone(raw: str | None) -> bool:
+    return bool(raw) and "@" not in raw and sum(ch.isdigit() for ch in raw) >= 9
+
+
 def _deliver(db: Session, n: Notification, raw_recipient: str | None) -> None:
-    if n.channel == "whatsapp" and settings.whatsapp_enabled and raw_recipient and "@" not in raw_recipient:
+    ok, error = None, None
+    if n.channel == "whatsapp" and settings.whatsapp_enabled and _is_phone(raw_recipient):
         session = whatsapp_session(db, raw_recipient)
         last = aware(session.last_inbound_at) if session and session.last_inbound_at else None
         in_window = last is not None and utcnow() - last < timedelta(hours=whatsapp.SESSION_WINDOW_HOURS)
         template = settings.whatsapp_template_name if n.audience == "resident" else settings.whatsapp_staff_template_name
         ok, error = whatsapp.send(raw_recipient, n.body, use_template=not in_window, template_name=template)
-    else:
+    if n.channel in ("whatsapp", "sms") and not ok and settings.sms_enabled and _is_phone(raw_recipient):
+        whatsapp_error = error
+        ok, error = sms.send(raw_recipient, n.body)
+        n.channel = "sms"
+        if not ok and whatsapp_error:
+            error = f"WhatsApp: {whatsapp_error}; SMS: {error}"[:300]
+    elif n.channel == "email" and settings.email_enabled and raw_recipient and "@" in raw_recipient:
+        ok, error = email_adapter.send(raw_recipient, n.body, n.template)
+    if ok is None:
         ok, error = provider.send(n, raw_recipient), None
     n.status = "sent" if ok else "failed"
     n.sent_at = utcnow() if ok else None
@@ -147,7 +163,7 @@ def _queue(db: Session, *, ticket: Ticket | None, audience: str, channel: str, r
         ticket_id=ticket.id if ticket else None,
         audience=audience,
         channel=channel,
-        recipient_ref=(mask_contact(raw_recipient) if audience == "resident" or channel == "whatsapp"
+        recipient_ref=(mask_contact(raw_recipient) if audience == "resident" or channel in ("whatsapp", "sms")
                        else (raw_recipient or "-")),
         template=template,
         body=body,
@@ -178,11 +194,14 @@ def notify_residents(db: Session, ticket: Ticket, template: str, only_report_id:
 
 
 def staff_alert_route(user: User) -> tuple[str, str]:
-    """(channel, recipient) for a staff alert: WhatsApp when we have a number, else the website only."""
+    """(channel, recipient) for a staff alert: WhatsApp (or SMS) when we have a number, email when the
+    account signs in with an email address and email is set up, else the website only."""
     if user.alert_phone:
         return "whatsapp", user.alert_phone
-    if "@" not in user.phone_or_email and sum(ch.isdigit() for ch in user.phone_or_email) >= 9:
+    if _is_phone(user.phone_or_email):
         return "whatsapp", user.phone_or_email
+    if "@" in user.phone_or_email and settings.email_enabled:
+        return "email", user.phone_or_email
     return "website", user.phone_or_email
 
 
