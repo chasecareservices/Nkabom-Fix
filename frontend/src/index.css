@@ -573,3 +573,12 @@ body { top: 0 !important; }
 .job-head h1 { overflow-wrap: anywhere; }
 .job-head .status { margin-left: auto; }
 @media (max-width: 620px) { .job-head > div { flex-basis: calc(100% - 64px); } .job-head .status { margin-left: 60px; } }
+
+/* ---------------------------------------------------------------- photos */
+/* width/height attributes reserve space so the page does not jump while a photo loads. */
+.photo-figure { margin: 1.25rem auto 0; max-width: 640px; }
+.photo-figure img { display: block; width: 100%; height: auto; border-radius: var(--radius-lg); border: 1px solid var(--line); }
+.photo-figure figcaption { text-align: center; color: var(--muted); font-size: 0.9rem; margin-top: 0.5rem; }
+.photo-banner { display: block; width: 100%; height: auto; max-height: 240px; aspect-ratio: 16 / 5; object-fit: cover; border-radius: var(--radius-lg); margin: 0 0 1rem; background: var(--surface-2); }
+.card-photo { display: block; width: calc(100% + 2.5rem); max-width: none; height: auto; aspect-ratio: 3 / 2; object-fit: cover; margin: -1.25rem -1.25rem 1rem; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.hire-photo { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 16px; margin-bottom: 0.5rem; }

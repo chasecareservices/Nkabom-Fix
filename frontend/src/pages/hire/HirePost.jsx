@@ -80,6 +80,8 @@ export default function HirePost() {
             </ul>
           </div>
           <div className="hire-side">
+            <img className="hire-photo" src="/images/plumber-and-electrician.webp" width="960" height="640" decoding="async"
+              alt="A plumber fixing pipes under a sink, and an electrician in a hard hat working on a meter box." />
             <div className="small" style={{ opacity: 0.85 }}>Are you a plumber, electrician, mason or carpenter?</div>
             <Link to="/fixers/join" className="button gold"><UserPlus size={18} /> Earn as a fixer</Link>
             <p className="small" style={{ opacity: 0.75, margin: 0 }}>Public problems like a burst street pipe or a dark
