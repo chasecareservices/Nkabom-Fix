@@ -126,18 +126,19 @@ You need a Meta Business account, an app with the **WhatsApp** product, and a ph
 2. **Phone number ID.** WhatsApp → API Setup → the number's *Phone number ID*, which is not the phone number itself. → `WHATSAPP_PHONE_NUMBER_ID`
 3. **App secret.** App settings → Basic. → `WHATSAPP_APP_SECRET`. Every webhook call is checked against it, and unsigned or wrongly signed calls are refused.
 4. **Verify token.** Any random string you choose. → `WHATSAPP_VERIFY_TOKEN`
-5. Redeploy, then go to WhatsApp → Configuration → Webhook:
+5. **Privacy page.** Set `VITE_OPERATOR_NAME` (who runs the service) and `VITE_PRIVACY_CONTACT` (an email or phone number for privacy questions). The site then shows them at `https://<your-app>/privacy`. Put that URL in the Meta app under **App settings → Basic → Privacy policy URL**. Meta needs it before the app can be switched to **Live**, and only a Live app receives real customers' messages.
+6. Redeploy, then go to WhatsApp → Configuration → Webhook:
    - Callback URL: `https://<your-app>/api/channels/whatsapp/webhook`
    - Verify token: same as above
    - Under webhook fields, subscribe to **messages**.
-6. **Update template.** WhatsApp only delivers free-form messages within **24 hours** of the resident's last message. Later updates (for example "fixed and closed" days afterwards) must use an approved template:
+7. **Update template.** WhatsApp only delivers free-form messages within **24 hours** of the resident's last message. Later updates (for example "fixed and closed" days afterwards) must use an approved template:
    - Name: `ticket_update`. Category: **Utility**. Language: English.
    - Body with one variable: `Nkabom Fix update: {{1}}`
    - The app puts the whole update text into `{{1}}`.
    - If you use another name or language, set `WHATSAPP_TEMPLATE_NAME` and `WHATSAPP_TEMPLATE_LANGUAGE`.
 
    Until the template is approved, late updates show as **failed** in Messages, with Meta's error.
-7. **Staff alert template.** Fixers, coordinators and oversight get job alerts on WhatsApp:
+8. **Staff alert template.** Fixers, coordinators and oversight get job alerts on WhatsApp:
    - new job
    - reminder before the deadline
    - overdue
@@ -151,7 +152,7 @@ You need a Meta Business account, an app with the **WhatsApp** product, and a ph
    Then in **Settings → Users**, fill in each person's **WhatsApp number for job alerts**. Staff who sign in with a phone number get alerts on that number automatically. Staff with no number only see alerts on the website (Messages page).
 
    Example alert: *New job NKF-ABCD2345: Water leak / broken pipe at Near the market. Due Thu 17 Dec 14:00 UTC. https://…/staff/tickets/12*
-8. `DEFAULT_COUNTRY_CODE` (default `233`, Ghana) turns local numbers like `0244…` from the web form into WhatsApp format. That way, a resident who reports on the website and later messages on WhatsApp is recognised as the same person (for confirmations, RATE and REOPEN).
+9. `DEFAULT_COUNTRY_CODE` (default `233`, Ghana) turns local numbers like `0244…` from the web form into WhatsApp format. That way, a resident who reports on the website and later messages on WhatsApp is recognised as the same person (for confirmations, RATE and REOPEN).
 
 **What residents can do on WhatsApp**
 - Say hi to get the category menu, then reply with a number. Share a **location pin** or type a landmark, describe the problem, and say yes or no to updates. They get a tracking ID.
