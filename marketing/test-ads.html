@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nkabom Fix pilot test ads</title>
+<!-- WhatsApp ads for the pilot: "we're testing, help us". Pick one with ?ad=<residents|fixers>&size=<story|square>;
+     build.mjs renders them all. Open with no query to see every ad on one page. -->
+<link rel="stylesheet" href="assets/brand.css">
+<style>
+  body { background: #d9ddd9; margin: 0; }
+  .gallery { display: flex; flex-wrap: wrap; gap: 32px; padding: 32px; align-items: flex-start; }
+  .gallery .sheet { box-shadow: 0 10px 40px rgba(0,0,0,.18); }
+
+  .ad { width: 1080px; display: flex; flex-direction: column; }
+  .ad.story { height: 1920px; }
+  .ad.square { height: 1080px; }
+  .ad .band { flex: 1; display: flex; flex-direction: column; padding: 72px 80px 64px; }
+  .ad.square .band { padding: 56px 64px 48px; }
+
+  .top { display: flex; align-items: center; justify-content: space-between; }
+  .ad .logo-row .wordmark { font-size: 40px; }
+  .ad .logo-row svg { width: 76px; height: 76px; }
+  .ad .logo-row small { font-size: 22px; }
+  .ad.square .logo-row .wordmark { font-size: 34px; }
+  .ad.square .logo-row svg { width: 64px; height: 64px; }
+  .badge { display: inline-flex; align-items: center; gap: .4em; background: var(--gold-500); color: var(--green-950); font-weight: 800;
+    letter-spacing: .08em; text-transform: uppercase; border-radius: 999px; padding: 14px 26px; font-size: 26px; transform: rotate(-3deg);
+    box-shadow: 0 10px 24px rgba(0,0,0,.25); }
+  .ad.square .badge { font-size: 22px; padding: 11px 20px; }
+
+  .ad .eyebrow { font-size: 26px; margin-top: 56px; }
+  .ad.square .eyebrow { font-size: 22px; margin-top: 34px; }
+  .ad h1 { font-size: 96px; margin: 22px 0 22px; max-width: 13ch; }
+  .ad.square h1 { font-size: 64px; margin: 14px 0 14px; max-width: 16ch; }
+  .ad .lead { font-size: 34px; max-width: 30ch; }
+  .ad.square .lead { font-size: 27px; max-width: 40ch; }
+
+  .help { margin-top: 48px; display: grid; gap: 18px; }
+  .ad.square .help { margin-top: 26px; gap: 12px; }
+  .help-title { color: var(--gold-500); font-weight: 800; font-size: 28px; text-transform: uppercase; letter-spacing: .08em; }
+  .ad.square .help-title { display: none; }
+  .hrow { display: flex; align-items: center; gap: 24px; background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.14);
+    border-radius: 24px; padding: 22px 26px; font-size: 32px; font-weight: 700; color: #fff; line-height: 1.25; }
+  .ad.square .hrow { font-size: 25px; padding: 14px 20px; gap: 18px; border-radius: 18px; }
+  .hrow .n { flex: none; width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--green-600); font-size: 28px; font-weight: 800; }
+  .ad.square .hrow .n { width: 46px; height: 46px; font-size: 22px; }
+  .hrow:last-child .n { background: var(--gold-500); color: var(--green-950); }
+  .hrow small { display: block; font-size: .72em; font-weight: 500; color: #a9d3c5; margin-top: 2px; }
+
+  .photo-strip { margin-top: 44px; border-radius: 28px; overflow: hidden; border: 6px solid rgba(255,255,255,.12); }
+  .photo-strip img { display: block; width: 100%; height: 360px; object-fit: cover; }
+
+  .bottom { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; padding-top: 44px; }
+  .ad.square .bottom { padding-top: 24px; gap: 16px; }
+  .box { border-radius: 26px; padding: 26px 28px; }
+  .ad.square .box { padding: 18px 22px; border-radius: 20px; }
+  .box .label { font-size: 22px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; display: flex; align-items: center; gap: .4em; }
+  .ad.square .box .label { font-size: 18px; }
+  .box .big { font-size: 40px; font-weight: 800; letter-spacing: -0.02em; margin-top: 8px; white-space: nowrap; }
+  .ad.square .box .big { font-size: 31px; margin-top: 4px; }
+  .box .note { font-size: 22px; margin-top: 6px; font-weight: 500; }
+  .ad.square .box .note { font-size: 18px; }
+  .try { background: #fff; color: var(--ink); }
+  .try .label { color: var(--green-700); }
+  .try .note { color: var(--muted); }
+  .try .big { font-size: 34px; }
+  .ad.square .try .big { font-size: 26px; }
+  .feedback { background: #25d366; color: #062a22; }
+  .feedback .note { color: #0b3d2b; }
+  .ad .stripe { height: 22px; }
+  .ad.story .bottom { grid-template-columns: 1fr; gap: 18px; }
+  .ad.story .box { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 20px; }
+  .ad.story .box .big { grid-row: span 2; grid-column: 2; font-size: 52px; margin: 0; }
+  .ad.story .try .big { font-size: 38px; }
+  .ad.square .lead { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="assets/icons.js"></script>
+<script src="assets/brand.js"></script>
+<script>
+const C = window.CONFIG || { siteUrl: 'https://nkabom-fix.vercel.app', feedbackWhatsAppDisplay: '055 942 8462' }
+const host = C.siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')
+const { icon, logo, stripe } = BRAND
+const IMG = '../frontend/public/images/'
+
+const ADS = {
+  residents: {
+    eyebrow: ['MapPin', 'Pilot test in your area'],
+    h1: 'We’re testing Nkabom Fix. <em>Help us</em> make it better.',
+    lead: 'Be one of our first testers. It’s free, and your ideas will shape how it works.',
+    steps: [
+      ['Report a real problem near you', 'A leaking pipe, full waste bin, blocked drain or dark streetlight'],
+      ['Or get prices from a local fixer', 'For a small job at home: tap, socket, door, roof'],
+      ['Tell us what worked and what didn’t', 'Every message helps us fix it before the full launch'],
+    ],
+    photo: 'pipe-before-after.webp', path: '',
+  },
+  fixers: {
+    eyebrow: ['Wrench', 'Pilot test · Fixers wanted'],
+    h1: 'Be one of our <em>first fixers.</em>',
+    lead: 'We’re testing a new way for plumbers, electricians, masons and other trades to get paid jobs from residents nearby.',
+    steps: [
+      ['Sign up free', `At ${host}/fixers/join with your skills, area and ID`],
+      ['Get checked and approved', 'A coordinator reviews every fixer'],
+      ['Try your first jobs, then tell us', 'What was easy, what was hard, what you’d change'],
+    ],
+    photo: 'plumber-and-electrician.webp', path: '/fixers/join',
+  },
+}
+
+function ad(id, size) {
+  const a = ADS[id]
+  const story = size === 'story'
+  return `<div class="sheet ad ${size}" data-id="${id}-${size}">
+    <header class="band"><div class="pattern"></div>
+      <div class="top">${logo()}<span class="badge">${icon('FlaskConical')} Pilot test</span></div>
+      <div class="eyebrow">${icon(a.eyebrow[0])} ${a.eyebrow[1]}</div>
+      <h1>${a.h1}</h1>
+      <p class="lead">${a.lead}</p>
+      <div class="help"><div class="help-title">How you can help</div>
+        ${a.steps.map(([t, d], i) => `<div class="hrow"><span class="n">${i + 1}</span><span>${t}${story ? `<small>${d}</small>` : ''}</span></div>`).join('')}
+      </div>
+      ${story ? `<div class="photo-strip"><img src="${IMG + a.photo}" alt=""></div>` : ''}
+      <div class="bottom">
+        <div class="box try"><div class="label">${icon('Smartphone')} Try it</div><div class="big">${host}${a.path}</div><div class="note">No app needed</div></div>
+        <div class="box feedback"><div class="label">${icon('MessageCircle')} Feedback on WhatsApp</div><div class="big">${C.feedbackWhatsAppDisplay}</div><div class="note">Send us a message any time</div></div>
+      </div>
+    </header>
+    ${stripe()}
+  </div>`
+}
+
+const q = new URLSearchParams(location.search)
+const ids = q.get('ad') ? [q.get('ad')] : Object.keys(ADS)
+const sizes = q.get('size') ? [q.get('size')] : ['story', 'square']
+const html = ids.flatMap((id) => sizes.map((s) => ad(id, s))).join('')
+document.getElementById('root').innerHTML = q.get('ad') ? html : `<div class="gallery">${html}</div>`
+if (q.get('ad')) document.body.style.background = 'none'
+</script>
+</body>
+</html>

@@ -77,6 +77,9 @@
   .v .dot { width: calc(var(--u) * 11); height: calc(var(--u) * 11); }
   .v .phone { width: calc(var(--u) * 62); }
   .v .split { padding-top: calc(var(--u) * 12); }
+  .pilot-badge { position: absolute; z-index: 50; top: calc(var(--u) * 4); right: calc(var(--u) * 4); display: inline-flex; align-items: center; gap: .4em;
+    background: var(--gold-500); color: var(--green-950); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; border-radius: 999px;
+    padding: .5em 1em; font-size: calc(var(--u) * 2.6); transform: rotate(-3deg); box-shadow: 0 10px 24px rgba(0,0,0,.3); }
 </style>
 </head>
 <body>
@@ -157,9 +160,23 @@ const S = [
       <div class="unity" data-a="up" data-d="1.1">Nkabom means unity</div></div>
       <div class="stripe" data-a="grow" data-d=".2">${stripe()}</div>`],
 ]
+/* Pilot-test cut (?pilot=1): a PILOT TEST badge on every scene, and an ending that asks people to help test. */
+const PILOT = q.get('pilot') === '1'
+if (PILOT) {
+  S[S.length - 1][2] = `<div class="bg pat"></div><div class="logo-big">
+      <div data-a="pop">${mark(true)}</div>
+      <div class="name" data-a="up" data-d=".2" style="font-size: calc(var(--u) * 9)">We’re testing. <span style="color: var(--gold-500)">Help us.</span></div>
+      <div class="tag" data-a="up" data-d=".35">Be one of our first testers. It’s free.</div>
+      <div class="cta-box" data-a="rise" data-d=".6"><img class="qr" src="assets/qr-home.svg">
+        <div><div class="lines" style="margin: 0">Try it</div><div class="url">${host}</div>
+          <div class="lines">Feedback on WhatsApp</div><div class="url" style="color: #25d366; font-size: calc(var(--u) * 6.4)">${C.feedbackWhatsAppDisplay || ''}</div></div></div>
+      <div class="unity" data-a="up" data-d="1.1">Nkabom means unity</div></div>
+      <div class="stripe" data-a="grow" data-d=".2">${stripe()}</div>`
+}
 const DURATION = S[S.length - 1][1]
 
 stage.innerHTML = S.map(([a, b, html]) => `<div class="scene">${html}</div>`).join('')
+  + (PILOT ? `<div class="pilot-badge">${icon('FlaskConical')} Pilot test</div>` : '')
 const scenes = [...stage.querySelectorAll('.scene')]
 
 /* ---------------------------------------------------------------- timing helpers */

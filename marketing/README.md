@@ -18,6 +18,10 @@ app's own colours, font, icons, photos and real screens, so it stays on-brand wh
 | `video/nkabom-fix-promo-landscape.mp4` | The same video in 16:9 for YouTube, Facebook, a TV or a projector at meetings. |
 | `video/*-cover.jpg` | Thumbnail or cover image for each video. |
 
+For the **pilot test** there's a separate set in `out/test-ads/`: WhatsApp Status and group images saying
+"we're testing, help us", plus a pilot cut of the video. All of them send feedback to the WhatsApp number in
+`config.json`. How to run them, with ready-to-paste messages, is in [WHATSAPP_TEST_ADS.md](WHATSAPP_TEST_ADS.md).
+
 Every flyer has a QR code that opens the matching page of the site: `/report`, `/hire` or `/fixers/join`.
 
 The video has on-screen words and no voice-over, so it still works with the sound off, which is how most
@@ -31,7 +35,9 @@ Edit [`config.json`](config.json):
 ```json
 {
   "siteUrl": "https://nkabom-fix.vercel.app",
-  "whatsappNumber": "+233 XX XXX XXXX"
+  "whatsappNumber": "+233 XX XXX XXXX",
+  "feedbackWhatsApp": "+233559428462",
+  "feedbackWhatsAppDisplay": "055 942 8462"
 }
 ```
 
@@ -39,6 +45,7 @@ Edit [`config.json`](config.json):
   a custom domain, **before you print**.
 - `whatsappNumber` appears on the "Report a problem" flyer once you have an approved WhatsApp Business number.
   Leave it empty until then.
+- `feedbackWhatsAppDisplay` is the number the pilot-test ads ask people to send feedback to.
 
 Then rebuild (below) and check one QR code with your phone.
 
@@ -52,7 +59,7 @@ pip install qrcode numpy pypdf
 node marketing/build.mjs
 ```
 
-Pass `flyers` or `video` to build just one part. The flyers take a few seconds and each video a few minutes.
+Pass `flyers`, `video` or `test` (the pilot-test ads and video) to build just one part. The flyers take a few seconds and each video a few minutes.
 
 To preview while editing, open `marketing/flyers.html` in a browser to see every flyer on one page.
 Open `marketing/video.html?fmt=v` (vertical) or `?fmt=h` (landscape) and the video plays in the browser.
@@ -62,7 +69,8 @@ Open `marketing/video.html?fmt=v` (vertical) or `?fmt=h` (landscape) and the vid
 | Path | What it is |
 |---|---|
 | `flyers.html` | All flyer layouts and words. |
-| `video.html` | The video: each scene, its words and its timing. |
+| `video.html` | The video: each scene, its words and its timing. Add `&pilot=1` for the pilot-test cut. |
+| `test-ads.html` | The pilot-test WhatsApp ads. |
 | `assets/brand.css`, `assets/brand.js` | Shared styles, logo, kente stripe and QR footer. |
 | `assets/screens/` | Phone screenshots of the app used in the video. |
 | `assets/icons.js` | The app's icons, from `tools/icons.mjs`. |
