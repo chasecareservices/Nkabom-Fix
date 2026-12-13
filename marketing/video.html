@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nkabom Fix promo video</title>
+<!-- The promo video as a web page. ?fmt=v is 1080x1920 (WhatsApp Status, TikTok, Reels), ?fmt=h is 1920x1080.
+     window.render(seconds) draws one frame; build.mjs steps through it and hands the frames to ffmpeg.
+     Open it in a browser and it plays on its own (add &t=12 to start 12 seconds in). -->
+<link rel="stylesheet" href="assets/brand.css">
+<style>
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  #stage { position: relative; overflow: hidden; background: var(--green-950); color: #fff; --u: 10.8px; }
+  .scene { position: absolute; inset: 0; opacity: 0; will-change: opacity, transform; }
+  .bg { position: absolute; inset: 0; background: radial-gradient(120% 90% at 100% 0%, #11745f 0%, var(--green-900) 50%, var(--green-950) 100%); }
+  .bg.pat::after { content: ''; position: absolute; inset: 0; opacity: .06; background-image: repeating-linear-gradient(45deg, #fff 0 2px, transparent 2px 26px), repeating-linear-gradient(-45deg, #fff 0 2px, transparent 2px 26px); }
+  .full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,42,34,.35) 0%, rgba(6,42,34,.2) 40%, rgba(6,42,34,.92) 100%); }
+
+  .split { position: absolute; inset: 0; display: flex; flex-direction: column; padding: calc(var(--u) * 9) calc(var(--u) * 7.5) 0; gap: calc(var(--u) * 5); }
+  .h .split { flex-direction: row; align-items: center; padding: 0 calc(var(--u) * 9); gap: calc(var(--u) * 6); }
+  .copy { flex: none; }
+  .h .copy { flex: 1; }
+  .visual { flex: 1; position: relative; display: flex; justify-content: center; align-items: flex-start; }
+  .h .visual { flex: none; width: 44%; height: 100%; align-items: center; }
+
+  .kicker { display: inline-flex; align-items: center; gap: .45em; color: var(--gold-500); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; font-size: calc(var(--u) * 3); }
+  .title { font-weight: 800; letter-spacing: -0.035em; line-height: 1.03; font-size: calc(var(--u) * 9.2); margin: calc(var(--u) * 2) 0; }
+  .h .title { font-size: calc(var(--u) * 8.6); }
+  .title em { font-style: normal; color: var(--gold-500); }
+  .sub { color: #c9e6dc; font-size: calc(var(--u) * 3.9); line-height: 1.4; max-width: 26ch; font-weight: 500; }
+  .word { display: inline-block; }
+
+  .phone { position: relative; width: calc(var(--u) * 50); aspect-ratio: 390 / 780; border-radius: calc(var(--u) * 6); background: #111; padding: calc(var(--u) * 1.4); box-shadow: 0 40px 90px rgba(0,0,0,.45); }
+  .h .phone { width: auto; height: 86%; }
+  .phone .screen { position: relative; width: 100%; height: 100%; border-radius: calc(var(--u) * 4.8); overflow: hidden; background: #f6f6f1; }
+  .phone .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 1.6); margin-top: calc(var(--u) * 3); }
+  .chip { display: inline-flex; align-items: center; gap: .5em; background: rgba(255,255,255,.1); border: 2px solid rgba(255,255,255,.18); color: #fff; border-radius: 999px; padding: .45em .9em; font-weight: 700; font-size: calc(var(--u) * 3.2); }
+  .chip .i { color: var(--gold-500); }
+
+  .code { font-family: ui-monospace, Menlo, monospace; font-weight: 800; font-size: calc(var(--u) * 8); color: var(--gold-500); letter-spacing: .02em; background: rgba(0,0,0,.25); border-radius: calc(var(--u) * 2.4); padding: .2em .45em; display: inline-block; white-space: nowrap; }
+  .track { display: grid; gap: calc(var(--u) * 2.4); margin-top: calc(var(--u) * 5); }
+  .trow { display: flex; align-items: center; gap: calc(var(--u) * 2.6); font-size: calc(var(--u) * 4.3); font-weight: 800; }
+  .dot { width: calc(var(--u) * 8); height: calc(var(--u) * 8); border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.1); border: 3px solid rgba(255,255,255,.25); flex: none; }
+  .dot .i { width: 52%; height: 52%; }
+  .trow.on .dot { background: var(--green-600); border-color: var(--green-600); }
+  .trow.last.on .dot { background: var(--gold-500); border-color: var(--gold-500); color: var(--green-950); }
+  .trow small { display: block; font-size: .62em; font-weight: 500; color: #a9d3c5; }
+
+  .wipe { position: absolute; inset: 0; overflow: hidden; }
+  .caption { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * 12); text-align: center; }
+  .caption .title { font-size: calc(var(--u) * 10); }
+  .h .caption { bottom: calc(var(--u) * 7); }
+
+  .logo-big { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; gap: calc(var(--u) * 3); }
+  .logo-big svg { width: calc(var(--u) * 26); height: calc(var(--u) * 26); }
+  .logo-big .name { font-weight: 800; font-size: calc(var(--u) * 11); letter-spacing: -0.03em; }
+  .logo-big .tag { color: #a9d3c5; font-size: calc(var(--u) * 4); font-weight: 600; }
+  .logo-big .unity { color: var(--gold-500); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; font-size: calc(var(--u) * 3); }
+  .cta-box { display: flex; align-items: center; gap: calc(var(--u) * 4); background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.15); border-radius: calc(var(--u) * 4); padding: calc(var(--u) * 3); margin-top: calc(var(--u) * 4); }
+  .cta-box .qr { width: calc(var(--u) * 24); padding: calc(var(--u) * 1.6); border-radius: calc(var(--u) * 2); }
+  .cta-box .url { font-size: calc(var(--u) * 4.6); text-align: left; }
+  .cta-box .lines { color: #c9e6dc; font-size: calc(var(--u) * 3.2); text-align: left; line-height: 1.5; margin-top: calc(var(--u) * 1.4); font-weight: 600; }
+  .stripe { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--u) * 2.2); transform-origin: left; }
+  .photo-card { width: 100%; border-radius: calc(var(--u) * 4); overflow: hidden; box-shadow: 0 40px 90px rgba(0,0,0,.45); border: calc(var(--u) * 1) solid #fff; }
+  .photo-card img { display: block; width: 100%; aspect-ratio: 4/3; object-fit: cover; }
+  .h .photo-card img { aspect-ratio: 1/1; }
+  .blur { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover; filter: blur(28px) brightness(.45) saturate(1.2); }
+  .pstack { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 7); padding: 0 calc(var(--u) * 6); text-align: center; }
+  .pstack .photo-card { width: 100%; }
+  .pstack .photo-card img { aspect-ratio: 16 / 10; }
+  .pstack .title { margin: 0; }
+  .h .trackwrap { align-items: center !important; }
+  .v .track { gap: calc(var(--u) * 4); margin-top: calc(var(--u) * 2); }
+  .v .trow { font-size: calc(var(--u) * 5.6); }
+  .v .dot { width: calc(var(--u) * 11); height: calc(var(--u) * 11); }
+  .v .phone { width: calc(var(--u) * 62); }
+  .v .split { padding-top: calc(var(--u) * 12); }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="assets/icons.js"></script>
+<script src="assets/brand.js"></script>
+<script>
+const C = window.CONFIG || { siteUrl: 'https://nkabom-fix.vercel.app' }
+const host = C.siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')
+const q = new URLSearchParams(location.search)
+const H = q.get('fmt') === 'h'
+const [W, HT] = H ? [1920, 1080] : [1080, 1920]
+const stage = document.getElementById('stage')
+stage.style.width = W + 'px'; stage.style.height = HT + 'px'
+stage.style.setProperty('--u', Math.min(W, HT) / 100 + 'px')
+stage.classList.add(H ? 'h' : 'v')
+const { icon, mark, stripe } = BRAND
+const IMG = '../frontend/public/images/'
+const SCR = 'assets/screens/'
+
+/* A photo with words: full-bleed in landscape; in portrait a framed photo over a blurred copy, so nothing is cropped away. */
+function photoScene(file, words, full) {
+  if (full) return `<img class="full" data-a="zoom" src="${IMG}${file}"><div class="shade"></div><div class="caption"><div class="title">${words}</div></div>`
+  return `<img class="blur" src="${IMG}${file}"><div class="pstack">
+    <div class="photo-card" data-a="rise"><img src="${IMG}${file}" data-a="zoom"></div><div class="title">${words}</div></div>`
+}
+
+/* ---------------------------------------------------------------- scenes: [start, end, html] */
+const S = [
+  [0, 3.6, `<div class="bg pat"></div><div class="logo-big">
+      <div data-a="pop">${mark(true)}</div>
+      <div class="name" data-a="up" data-d=".35">Nkabom Fix</div>
+      <div class="tag" data-a="up" data-d=".6">Neighbourhood repairs, tracked</div></div>
+      <div class="stripe" data-a="grow" data-d=".2">${stripe()}</div>`],
+  [3.6, 8.6, photoScene('broken-pipe.webp', `
+        <div class="word" data-a="pop" data-d=".2">Burst pipe?</div><br>
+        <div class="word" data-a="pop" data-d=".9">Overflowing waste?</div><br>
+        <div class="word" data-a="pop" data-d="1.6">Dark streetlight?</div><br>
+        <div class="word" data-a="pop" data-d="2.6"><em>Report it.</em></div>`, H)],
+  [8.6, 15.4, `<div class="bg pat"></div><div class="split">
+      <div class="copy"><div class="kicker" data-a="up">${icon('Smartphone')} No app needed</div>
+        <div class="title" data-a="up" data-d=".15">Report it in <em>one minute.</em></div>
+        <div class="chips">
+          <span class="chip" data-a="pop" data-d=".6">${icon('Smartphone')} Web form</span>
+          <span class="chip" data-a="pop" data-d=".8">${icon('MessageCircle')} WhatsApp</span>
+          <span class="chip" data-a="pop" data-d="1">${icon('UserRoundCheck')} Local steward</span></div></div>
+      <div class="visual"><div class="phone" data-a="rise" data-d=".3"><div class="screen">
+        <img src="${SCR}report.png"><img data-a="fadein" data-d="3.4" src="${SCR}chat.png" style="object-fit: contain; background: #ece5dd"></div></div></div></div>`],
+  [15.4, 21.4, `<div class="bg pat"></div><div class="split">
+      <div class="copy"><div class="kicker" data-a="up">${icon('Hash')} Tracked, start to finish</div>
+        <div class="title" data-a="up" data-d=".1">You get a <em>tracking number.</em></div>
+        <div data-a="pop" data-d=".5"><span class="code" data-type="NKF-S9NT32JK" data-d=".6">NKF-S9NT32JK</span></div></div>
+      <div class="visual trackwrap" style="align-items: flex-start"><div class="track">
+        ${[['ClipboardPen', 'Received', 'Straight away'], ['UserRoundCheck', 'Assigned', 'To the right team, with a deadline'],
+           ['Wrench', 'Being fixed', 'Late jobs are chased'], ['BadgeCheck', 'Checked', 'Someone else confirms the fix']]
+          .map(([ic, t, d], i, a) => `<div class="trow ${i === a.length - 1 ? 'last' : ''}" data-a="up" data-on="${2.0 + i * 0.85}" data-d="${1.6 + i * 0.85}">
+            <span class="dot">${icon(ic)}</span><span>${t}<small>${d}</small></span></div>`).join('')}
+      </div></div></div>`],
+  [21.4, 25.6, photoScene('pipe-before-after.webp', `<span class="word" data-a="pop" data-d=".3">Reported.</span>
+        <span class="word" data-a="pop" data-d=".9">Repaired.</span><br><span class="word" data-a="pop" data-d="1.5"><em>Checked.</em></span>`, H)],
+  [25.6, 32, `<div class="bg pat"></div><div class="split">
+      <div class="copy"><div class="kicker" data-a="up">${icon('HandCoins')} Hire a fixer</div>
+        <div class="title" data-a="up" data-d=".1">Need a fixer <em>at home?</em></div>
+        <div class="sub" data-a="up" data-d=".35">Get prices from checked local fixers. Pay when you’re happy.</div></div>
+      <div class="visual"><div class="phone" data-a="rise" data-d=".3"><div class="screen"><img src="${SCR}hire.png"></div></div></div></div>`],
+  [32, 37.6, `<img class="blur" src="${IMG}fixer-handshake.webp"><div class="split">
+      <div class="copy"><div class="kicker" data-a="up">${icon('UserPlus')} Fixers wanted</div>
+        <div class="title" data-a="up" data-d=".15">Earn money <em>fixing things</em> nearby.</div>
+        <div class="chips">${['Plumbing', 'Electrical', 'Masonry', 'Carpentry', 'Solar', 'AC & fridges']
+          .map((t, i) => `<span class="chip" data-a="pop" data-d="${0.7 + i * 0.18}">${t}</span>`).join('')}</div></div>
+      <div class="visual" style="align-items: center"><div class="photo-card" data-a="rise" data-d=".3"><img src="${IMG}fixer-handshake.webp" data-a="zoom"></div></div></div>`],
+  [37.6, 45, `<div class="bg pat"></div><div class="logo-big">
+      <div data-a="pop">${mark(true)}</div>
+      <div class="name" data-a="up" data-d=".2">Nkabom Fix</div>
+      <div class="tag" data-a="up" data-d=".35">Report it. Track it. See it fixed.</div>
+      <div class="cta-box" data-a="rise" data-d=".6"><img class="qr" src="assets/qr-home.svg">
+        <div><div class="url">${host}</div><div class="lines">Report a problem<br>Hire a fixer<br>Join as a fixer</div></div></div>
+      <div class="unity" data-a="up" data-d="1.1">Nkabom means unity</div></div>
+      <div class="stripe" data-a="grow" data-d=".2">${stripe()}</div>`],
+]
+const DURATION = S[S.length - 1][1]
+
+stage.innerHTML = S.map(([a, b, html]) => `<div class="scene">${html}</div>`).join('')
+const scenes = [...stage.querySelectorAll('.scene')]
+
+/* ---------------------------------------------------------------- timing helpers */
+const clamp = (x) => Math.max(0, Math.min(1, x))
+const ease = (x) => 1 - Math.pow(1 - clamp(x), 3)
+const back = (x) => { x = clamp(x); const c = 1.5; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2) }
+const FADE = 0.45
+
+function render(t) {
+  S.forEach(([a, b], i) => {
+    const el = scenes[i]
+    const local = t - a
+    const visible = t >= a - 0.001 && t < b + FADE
+    el.style.display = visible ? '' : 'none'
+    if (!visible) return
+    const first = i === 0
+    const fin = i === S.length - 1
+    const op = Math.min(first ? 1 : ease(local / FADE), fin ? 1 : 1 - ease((t - b) / FADE))
+    el.style.opacity = op
+    el.style.zIndex = i
+    for (const n of el.querySelectorAll('[data-a]')) {
+      const d = +(n.dataset.d || 0)
+      const p = (local - d)
+      switch (n.dataset.a) {
+        case 'up': n.style.opacity = ease(p / 0.5); n.style.transform = `translateY(${(1 - ease(p / 0.6)) * 40}px)`; break
+        case 'pop': n.style.opacity = ease(p / 0.25); n.style.transform = `scale(${0.6 + 0.4 * back(p / 0.45)})`; break
+        case 'rise': n.style.opacity = ease(p / 0.4); n.style.transform = `translateY(${(1 - ease(p / 0.8)) * 160}px)`; break
+        case 'fadein': n.style.opacity = ease(p / 0.6); break
+        case 'grow': n.style.transform = `scaleX(${ease(p / 0.9)})`; break
+        case 'zoom': n.style.transform = `scale(${1.04 + 0.1 * clamp(local / (b - a + FADE))})`; break
+      }
+      if (n.dataset.on) n.classList.toggle('on', local >= +n.dataset.on)
+    }
+    for (const n of el.querySelectorAll('[data-type]')) {
+      const txt = n.dataset.type, d = +(n.dataset.d || 0)
+      const k = Math.floor(clamp((local - d) / 1.0) * txt.length)
+      n.textContent = txt.slice(0, k).padEnd(txt.length, ' ')
+    }
+  })
+}
+window.render = render
+window.DURATION = DURATION
+window.ready = Promise.all([...document.images].map((im) => im.decode().catch(() => {}))).then(() => document.fonts.ready)
+
+if (!navigator.webdriver) {
+  document.body.style.cssText = 'display:grid;place-items:center;min-height:100vh;background:#111'
+  const fit = () => { const s = Math.min(innerWidth / W, innerHeight / HT); stage.style.transform = `scale(${s})`; stage.style.transformOrigin = 'center' }
+  fit(); addEventListener('resize', fit)
+  const t0 = performance.now() - (+(q.get('t') || 0)) * 1000
+  const loop = () => { render(((performance.now() - t0) / 1000) % DURATION); requestAnimationFrame(loop) }
+  loop()
+} else render(+(q.get('t') || 0))
+</script>
+</body>
+</html>
