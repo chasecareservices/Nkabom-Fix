@@ -130,9 +130,23 @@ def test_possible_duplicate_flag_and_merge(client):
     assert r.status_code == 200 and r.json()["confirmations"] == 2
 
 
-def test_outside_zone_rejected(client):
-    r = report(client, latitude=6.7, longitude=-1.6)
-    assert r.status_code == 400
+def test_zones_cover_ghana_and_africa(client):
+    from app.db import SessionLocal
+    from app.services.triage import find_zone
+    with SessionLocal() as db:
+        code = lambda lat, lng: getattr(find_zone(db, lat, lng), "code", None)  # noqa: E731
+        assert code(5.556, -0.197) == "GA"  # Accra: the smallest zone wins
+        assert code(5.67, -0.017) == "GA"  # Tema
+        assert code(6.69, -1.62) == "GH"  # Kumasi
+        assert code(9.40, -0.85) == "GH"  # Tamale
+        assert code(5.53, -0.42) == "GH"  # Kasoa (Central Region)
+        assert code(6.52, 3.38) == "AF"  # Lagos
+        assert code(-1.29, 36.82) == "AF"  # Nairobi
+        assert code(-18.88, 47.51) == "AF"  # Antananarivo, Madagascar
+        assert code(30.04, 31.24) == "AF"  # Cairo
+        assert code(51.5, -0.12) is None  # London
+    assert report(client, latitude=6.69, longitude=-1.62).status_code == 200
+    assert report(client, latitude=51.5, longitude=-0.12).status_code == 400
 
 
 def test_sla_escalation(client):

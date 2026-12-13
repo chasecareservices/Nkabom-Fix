@@ -113,7 +113,7 @@ def submit_report(db: Session, data: NormalizedReport) -> IntakeResult:
         if len(active) == 1 and data.latitude is None:
             zone = active[0]
         else:
-            bad("That location is outside the pilot area (Greater Accra)")
+            bad("That location is outside the area we cover (Ghana and the rest of Africa)")
 
     description, language, original = data.description.strip(), data.language, data.original_description
     if language is None and original is None:

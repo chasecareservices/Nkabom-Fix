@@ -27,7 +27,7 @@ const SLIDES = [
     text: 'You confirm the job is done before it is closed.', to: '/hire', cta: 'How it works',
     alt: 'A smiling tradeswoman in a hard hat and safety vest shaking hands with a customer.' },
   { src: '/images/broken-pipe.webp', width: 960, height: 540, title: 'See a problem? Report it',
-    text: 'Burst pipes, waste, drains and streetlights across Greater Accra.', to: '/report', cta: 'Report now',
+    text: 'Burst pipes, waste, drains and streetlights across Ghana and Africa.', to: '/report', cta: 'Report now',
     alt: 'A broken water pipe lying in the dirt beside a newer white pipe.' },
 ]
 
