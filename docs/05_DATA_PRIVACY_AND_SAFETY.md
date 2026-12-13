@@ -44,17 +44,12 @@ Enforced by the server on every request, not just hidden in the website.
 |---|---|---|
 | **Public** (no sign-in) | Problem type, location rounded to about 110 m (`PUBLIC_LOCATION_DECIMALS=3`), status, date, weekly totals. Sensitive problem types are left out completely | Descriptions, photos, landmarks, tracking IDs, any contact detail |
 | **Resident** | Their own report's status, using the private tracking ID | Anyone else's reports |
-| **Steward** | ⚠️ Today: every job, with descriptions and photos (see note below) | Resident phone numbers |
+| **Steward** | Only the reports they submitted for residents | Other reports; resident phone numbers |
 | **Fixer (responder)** | Jobs assigned to their own organisation: description, location, photos, history | Other organisations' jobs, resident phone numbers, the dashboard |
 | **Verifier** | All jobs, with evidence (they need the history to check a fix) | Resident phone numbers |
 | **Coordinator** | All jobs. A resident's phone number **only by pressing "reveal"**, which is written to the audit log | — |
-| **Oversight** | Dashboard totals and an anonymised CSV export. ⚠️ Today also every job, with descriptions and photos (see note below) | Resident phone numbers |
+| **Oversight** | Dashboard, anonymised CSV export, and each job's problem type, area (rounded to about 110 m), status, team, deadline, history and the fixer's evidence photos, so they can follow escalations | What residents wrote (descriptions, landmarks, rating comments), residents' photos, exact locations, phone numbers. Search only matches tracking IDs |
 | **Admin** | Users, settings, audit log | Phone numbers are still only revealed through the audited route |
-
-> ⚠️ **Decision / to build:** stewards and oversight users can currently open any job in the staff console,
-> including the resident's description and photos (not their phone number). Requirement 02 says oversight should
-> not see private reporter details unless authorised, and stewards only need the reports they submitted.
-> Recommended: stewards see only their own reports; oversight sees the dashboard and anonymised export only.
 
 Tracking IDs are random (about a trillion combinations) and never listed publicly, so nobody can guess
 their way into someone else's report.
@@ -98,8 +93,7 @@ Residents should be told in plain words that WhatsApp (Meta) and Google handle t
 - Rate limits on public pages, forms and sign-in.
 - Backups and a tested restore (`docs/DEPLOYMENT.md`).
 
-**To build:** automatic deletion (section 5); narrower access for stewards and oversight (section 3);
-locking an account after repeated failed sign-ins (today sign-in is only rate-limited per address); and
+**To build:** automatic deletion (section 5); locking an account after repeated failed sign-ins (today sign-in is only rate-limited per address); and
 two-step sign-in for admins.
 
 ## 7. Telling residents (consent wording)
@@ -111,7 +105,10 @@ Short wording to use on the web form, in the WhatsApp menu and by stewards (tran
 > rough area and whether it is fixed. Messages pass through WhatsApp and, if not in English, Google Translate.
 > You can reply STOP at any time to stop updates. Questions: [pilot contact].
 
-**To build:** a `STOP` reply that turns off updates for that number.
+Replying `STOP` (or `UNSUBSCRIBE`) on WhatsApp **deletes the resident's number from all their reports** and
+ends updates. Their reports stay open, and `STATUS`, `RATE` and `REOPEN` still work from that number.
+**To build:** the same option on the website tracking page, for residents who reported by web form and
+have no WhatsApp.
 
 ## 8. Safety and safeguarding
 
@@ -149,8 +146,8 @@ For a pilot in Ghana (other countries will differ):
 - [ ] Sensitive problem types marked in Settings
 - [ ] Retention periods agreed, and automatic deletion built
 - [ ] Consent wording translated and shown on the web form, the WhatsApp menu and the steward script
-- [ ] `STOP` reply built
+- [x] `STOP` reply built (WhatsApp)
 - [ ] Coordinators trained on emergencies and on the audited "reveal phone number" button
 - [ ] Only the people who need it have coordinator or admin accounts
-- [ ] Steward and oversight access narrowed (section 3)
+- [x] Steward and oversight access narrowed (section 3)
 - [ ] Backup and restore tested on the live system

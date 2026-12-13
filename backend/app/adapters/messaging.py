@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..models import Attachment, Category, ConversationSession, Ticket, utcnow
+from ..models import Attachment, Category, ConversationSession, Report, Ticket, utcnow
 from ..security import reporter_reference
 from ..services import translation
 from ..services.tickets import NormalizedReport, record_feedback, resident_reopen, submit_report
@@ -72,7 +72,7 @@ def handle_message(db: Session, channel: str, sender: str, text: str) -> str:
         db.commit()
         return translation.from_english(f"Language set to {translation.LANGUAGES[code]}.", code)
     if (session.language is None and session.step in ("start", "category") and text and not text.isdigit()
-            and upper.split()[0] not in ("STATUS", "RATE", "REOPEN", "MENU")):
+            and upper.split()[0] not in ("STATUS", "RATE", "REOPEN", "MENU", "STOP")):
         _, detected = translation.to_english(text)  # e.g. a greeting in Twi
         if detected:
             session.language = detected
@@ -81,9 +81,25 @@ def handle_message(db: Session, channel: str, sender: str, text: str) -> str:
     return translation.from_english(reply, session.language)
 
 
+def stop_updates(db: Session, ref: str) -> int:
+    """The resident asked for no more messages: erase their number from every report they made."""
+    reports = db.scalars(select(Report).where(Report.reporter_reference == ref,
+                                              Report.reporter_contact_encrypted.is_not(None))).all()
+    for r in reports:
+        r.reporter_contact_encrypted = None
+        r.contact_preference = "none"
+    return len(reports)
+
+
 def _respond(db: Session, channel: str, sender: str, text: str, session: ConversationSession) -> str:
     ref = session.sender_reference
     upper = text.upper()
+    if upper in ("STOP", "UNSUBSCRIBE"):
+        stop_updates(db, ref)
+        session.step, session.data = "start", {}
+        db.commit()
+        return ("You will get no more updates from Nkabom Fix, and we have deleted your number from your reports. "
+                "Your reports stay open and will still be fixed. To report again, reply MENU.")
     if upper.startswith("STATUS"):
         tid = upper.replace("STATUS", "", 1).strip()
         t = db.scalar(select(Ticket).where(Ticket.public_tracking_id == tid))
@@ -182,7 +198,8 @@ def _respond(db: Session, channel: str, sender: str, text: str, session: Convers
         tid = result.ticket.public_tracking_id
         if result.attached:
             return f"Thank you. This problem is already reported as {tid}; your report was added as a confirmation."
-        return f"Thank you. Your tracking ID is {tid}. Send STATUS {tid} any time to check progress."
+        tail = " Reply STOP at any time to stop updates." if consent else ""
+        return f"Thank you. Your tracking ID is {tid}. Send STATUS {tid} any time to check progress.{tail}"
 
     session.step = "start"
     db.commit()

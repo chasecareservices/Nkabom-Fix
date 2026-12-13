@@ -120,7 +120,9 @@ Test coordinates inside the placeholder zone: `5.5600, -0.2000`.
 - **Resident satisfaction**: after verified closure, residents rate the fix 1–5 on the tracking page or by
   replying `RATE <ID> <1-5>`; the dashboard shows average rating, % satisfied and response rate.
 - **Privacy & security**: reporter contacts encrypted at rest and only revealed through an audit-logged
-  coordinator endpoint; role-based access enforced on the server; upload type/size/signature checks;
+  coordinator endpoint; stewards see only the reports they submitted; oversight sees problem type, area and
+  progress but not what residents wrote or their photos; residents can reply `STOP` to erase their number and end
+  updates; role-based access enforced on the server; upload type/size/signature checks;
   rate limits on public endpoints.
 
 ## Pilot setup (Settings page)
