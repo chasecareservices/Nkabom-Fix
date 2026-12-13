@@ -20,6 +20,22 @@ Residents can hire approved local tradespeople for jobs at their own home, shop 
 If the customer neither confirms nor reports a problem, the job is completed automatically
 `HIRE_AUTO_CONFIRM_HOURS` (default 48) after the fixer marks it done. This runs with the scheduled SLA check.
 
+## Trust features (December 2026)
+
+| Feature | What it does | Where |
+|---|---|---|
+| More trades | Septic tanks and soakaways, boreholes and water tanks, solar/inverters/generators, AC and fridges, gates/locks/CCTV, fumigation, plus the original nine | `/hire` |
+| Quick checks | Each trade asks 1–3 yes/no questions before posting (e.g. "Have you checked the pump's switch and fuse?") and gives a tip, so the fixer knows what is ruled out | `/hire`, step 1 |
+| Check first | For hidden faults (roofs, septic, boreholes, solar) the customer can ask for a paid inspection first; fixers then send an inspection fee only, and the customer posts the repair afterwards | `/hire`, step 1 |
+| GhanaPost GPS | Optional digital address. Like the exact map location, it is shown only to the chosen fixer while the job is under way | `/hire`, step 3 |
+| Itemised prices | Fixers send labour, materials estimate, guarantee on the work and time needed; the customer sees the breakdown | fixer job page |
+| Extra-cost approval | Extra work found on site is asked for in the app. Nothing is added to the price until the customer approves, and the fixer cannot mark the job done while a request is waiting | both job pages |
+| Trust badges | A coordinator ticks "Ghana Card seen in person" and "References checked" for approved fixers; customers see the badges next to prices. The ID number itself is never stored | Staff → Hire a fixer |
+| Private property referral | A coordinator can close a public report that is inside a home or compound; the resident is sent a Hire a fixer link with the trade already chosen | Staff report page |
+
+Not built yet, on purpose: in-app mobile money. That needs a registered business, a Paystack or Hubtel
+account and Data Protection Commission registration first.
+
 ## Privacy and safety
 
 - **Residents don't need an account.** Posting a job returns a secret key in the link (`/hire/job/HF-XXXXXX#k=…`).

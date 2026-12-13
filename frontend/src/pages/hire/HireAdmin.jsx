@@ -16,6 +16,14 @@ function Fixers({ status }) {
     if (decision !== 'approved' && note === null) return
     try { await api(`/hire/admin/fixers/${f.id}/review`, { method: 'POST', body: { decision, note } }); load() } catch (e) { setError(e.message) }
   }
+  const badges = async (f, change) => {
+    try {
+      await api(`/hire/admin/fixers/${f.id}/badges`, {
+        method: 'POST', body: { id_verified: f.id_verified, references_checked: f.references_checked, ...change },
+      })
+      load()
+    } catch (e) { setError(e.message) }
+  }
   if (!rows) return <Loading />
   if (!rows.length) return <div className="card"><Empty title={status === 'pending' ? 'No sign-ups waiting' : 'No fixers yet'}>Fixers sign up at /fixers/join.</Empty></div>
   return (
@@ -29,7 +37,15 @@ function Fixers({ status }) {
               <td data-label=""><strong>{f.name}</strong><div className="small muted" translate="no">{f.phone}</div>{f.area_text && <div className="small muted">{f.area_text}</div>}</td>
               <td data-label="Skills"><div className="row wrap" style={{ margin: 0, gap: '0.25rem' }}>{f.skills.map((s) => <SkillIcon key={s} code={s} small />)}</div></td>
               <td data-label="Checks" className="small">{f.id_type ? `${f.id_type.replace('_', ' ')} …${f.id_last4 || ''}` : <span className="muted">No ID given</span>}
-                <div className="muted">{f.momo_number ? `${f.momo_network || 'MoMo'} ${f.momo_number}` : 'No MoMo'}</div></td>
+                <div className="muted">{f.momo_number ? `${f.momo_network || 'MoMo'} ${f.momo_number}` : 'No MoMo'}</div>
+                {f.status === 'approved' && (
+                  <div style={{ marginTop: '0.35rem' }}>
+                    <label className="inline small"><input type="checkbox" checked={f.id_verified}
+                      onChange={(e) => badges(f, { id_verified: e.target.checked })} /> Ghana Card seen in person</label>
+                    <label className="inline small"><input type="checkbox" checked={f.references_checked}
+                      onChange={(e) => badges(f, { references_checked: e.target.checked })} /> References checked</label>
+                  </div>
+                )}</td>
               <td data-label="Record" className="small"><Stars value={f.rating} count={f.ratings} /><div className="muted">{f.jobs_completed} jobs · since {fmtDate(f.created_at).split(',')[0]}</div></td>
               <td data-label="Status"><span className={`status status-${{ pending: 'new', approved: 'closed', paused: 'waiting_info', rejected: 'rejected' }[f.status]}`}>{f.status}</span></td>
               <td data-label="" className="nowrap">
@@ -75,6 +91,8 @@ function Jobs({ status }) {
           {open === j.id && (
             <div className="job-detail">
               <p style={{ whiteSpace: 'pre-wrap' }}>{j.description}</p>
+              <p className="small muted">{j.job_type === 'inspection' ? 'Check first (inspection)' : 'Repair'}
+                {j.source_ticket && <> · came from public report <span translate="no">{j.source_ticket}</span></>}</p>
               <p className="small muted">Customer phone {j.customer.phone}{j.platform_fee ? ` · platform fee ${cedis(j.platform_fee)}` : ''}</p>
               {j.reviews.map((r, i) => <p key={i} className="small">{r.direction === 'customer_to_fixer' ? 'Customer → fixer' : 'Fixer → customer'}: {r.rating}/5 {r.comment && `“${r.comment}”`}</p>)}
               <PhotoGrid photos={j.photos} pathFor={(p) => `/hire/admin/jobs/${j.id}/photos/${p.id}`} />

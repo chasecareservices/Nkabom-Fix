@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  BadgeCheck, Banknote, Camera, CheckCircle2, HandCoins, LocateFixed, Lock, MapPin, Send, ShieldCheck, Star, UserPlus, X,
+  BadgeCheck, Banknote, Camera, CheckCircle2, ClipboardCheck, HandCoins, Info, LocateFixed, Lock, MapPin, Search, Send,
+  ShieldCheck, Star, UserPlus, Wrench, X,
 } from 'lucide-react'
 import { api } from '../../api.js'
 import { SkillIcon, loadSkills } from './common.jsx'
@@ -10,20 +11,36 @@ import { jobKeyStore } from './jobKeys.js'
 const EMPTY = {
   skill: '', title: '', description: '', location_text: '', latitude: null, longitude: null, preferred_time: '',
   budget_hint: '', customer_name: '', customer_phone: '', contact_preference: 'whatsapp', agree_terms: false,
+  digital_address: '', job_type: 'repair', intake_answers: {}, source_ticket: null,
 }
+const ANSWERS = [['yes', 'Yes'], ['no', 'No'], ['not_sure', 'Not sure']]
 
 export default function HirePost() {
   const nav = useNavigate()
+  const [params] = useSearchParams()
+  const fromTicket = /^[A-Z]{2,4}-[A-Z0-9]{4,10}$/i.test(params.get('from') || '') ? params.get('from').toUpperCase() : null
   const [skills, setSkills] = useState([])
-  const [f, setF] = useState(EMPTY)
+  const [f, setF] = useState({ ...EMPTY, source_ticket: fromTicket })
   const [photo, setPhoto] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [locating, setLocating] = useState(false)
   const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo])
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview])
-  useEffect(() => { loadSkills().then(setSkills).catch((e) => setError(e.message)) }, [])
+  useEffect(() => {
+    loadSkills().then((list) => {
+      setSkills(list)
+      const wanted = list.find((s) => s.code === params.get('skill'))
+      if (wanted) setF((x) => ({ ...x, skill: wanted.code, job_type: wanted.inspection ? 'inspection' : 'repair' }))
+    }).catch((e) => setError(e.message))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+  const guide = skills.find((s) => s.code === f.skill)
+  const chooseSkill = (code) => {
+    const g = skills.find((s) => s.code === code)
+    setF({ ...f, skill: code, intake_answers: {}, job_type: g?.inspection ? 'inspection' : 'repair' })
+  }
+  const answer = (q, a) => setF({ ...f, intake_answers: { ...f.intake_answers, [q]: a } })
   const myJobs = jobKeyStore.all()
 
   const locate = () => {
@@ -48,7 +65,11 @@ export default function HirePost() {
     try {
       const res = await api('/hire/jobs', {
         method: 'POST',
-        body: { ...f, budget_hint: f.budget_hint ? Number(f.budget_hint) : null, preferred_time: f.preferred_time || null },
+        body: {
+          ...f, budget_hint: f.budget_hint ? Number(f.budget_hint) : null, preferred_time: f.preferred_time || null,
+          digital_address: f.digital_address.trim() || null,
+          intake_answers: Object.keys(f.intake_answers).length ? f.intake_answers : null,
+        },
       })
       jobKeyStore.set(res.code, res.key)
       if (photo) {
@@ -71,11 +92,11 @@ export default function HirePost() {
           <div>
             <div className="eyebrow light"><HandCoins size={14} /> Hire a fixer</div>
             <h1>Get a trusted local fixer for jobs at home</h1>
-            <p>Leaking tap, faulty socket, broken door, blocked compound drain? Post the job, compare prices from
-              approved fixers nearby, and pay only when you’re happy.</p>
+            <p>Leaking tap, borehole pump, roof leak, inverter fault, AC not cooling, septic tank overflowing? Post the
+              job, compare itemised prices from approved fixers nearby, and pay only when you’re happy.</p>
             <ul className="hire-points">
               <li><BadgeCheck size={18} /> Every fixer is checked by a coordinator</li>
-              <li><Banknote size={18} /> You choose the price. No surprises.</li>
+              <li><Banknote size={18} /> You choose the price. Extra costs need your approval first.</li>
               <li><Star size={18} /> Ratings from your neighbours</li>
             </ul>
           </div>
@@ -91,6 +112,12 @@ export default function HirePost() {
       </section>
 
       <section className="narrow">
+        {fromTicket && (
+          <div className="notice" role="status" style={{ marginBottom: '1rem' }}>
+            <Info size={16} style={{ verticalAlign: '-3px' }} /> Your report <strong translate="no">{fromTicket}</strong> is on
+            private property, so the public team cannot fix it. Post it here and approved local fixers will send prices.
+          </div>
+        )}
         {myJobs.length > 0 && (
           <div className="notice" style={{ marginBottom: '1rem' }}>
             Your jobs on this phone:{' '}
@@ -103,12 +130,50 @@ export default function HirePost() {
             <div className="choices">
               {skills.map((s) => (
                 <label key={s.code} className={`choice ${f.skill === s.code ? 'selected' : ''}`}>
-                  <input type="radio" name="skill" value={s.code} checked={f.skill === s.code} onChange={set('skill')} />
+                  <input type="radio" name="skill" value={s.code} checked={f.skill === s.code} onChange={() => chooseSkill(s.code)} />
                   <SkillIcon code={s.code} small />{s.name}
                   {f.skill === s.code && <CheckCircle2 size={18} className="check" aria-hidden="true" />}
                 </label>
               ))}
             </div>
+            {guide && (guide.checks.length > 0 || guide.tip) && (
+              <div className="intake-guide">
+                <h3><ClipboardCheck size={18} aria-hidden="true" /> Quick checks</h3>
+                <p className="small muted">Your answers help the fixer price it properly. Answer what you can.</p>
+                {guide.checks.map((q) => (
+                  <div key={q} className="intake-q">
+                    <span id={`q-${q}`}>{q}</span>
+                    <div className="segmented" role="radiogroup" aria-labelledby={`q-${q}`}>
+                      {ANSWERS.map(([v, l]) => (
+                        <button type="button" key={v} role="radio" aria-checked={f.intake_answers[q] === v}
+                          className={f.intake_answers[q] === v ? 'on' : ''} onClick={() => answer(q, v)}>{l}</button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {guide.tip && <p className="intake-tip"><Info size={15} aria-hidden="true" /> {guide.tip}</p>}
+              </div>
+            )}
+            {guide && (
+              <div style={{ marginTop: '1rem' }}>
+                <div className="small" style={{ fontWeight: 600, color: 'var(--ink-2)', marginBottom: '0.35rem' }} id="jobtype">
+                  What kind of price do you want?</div>
+                <div className="choices two" role="radiogroup" aria-labelledby="jobtype">
+                  <label className={`choice ${f.job_type === 'inspection' ? 'selected' : ''}`}>
+                    <input type="radio" name="job_type" value="inspection" checked={f.job_type === 'inspection'} onChange={set('job_type')} />
+                    <Search size={18} aria-hidden="true" />
+                    <span>Check first<span className="hint">Pay a small fee for the fixer to find the real cause, then get a repair price.</span></span>
+                  </label>
+                  <label className={`choice ${f.job_type === 'repair' ? 'selected' : ''}`}>
+                    <input type="radio" name="job_type" value="repair" checked={f.job_type === 'repair'} onChange={set('job_type')} />
+                    <Wrench size={18} aria-hidden="true" />
+                    <span>Fixed price for the repair<span className="hint">Best when you know what is wrong.</span></span>
+                  </label>
+                </div>
+                {guide.inspection && <p className="small muted" style={{ marginTop: '0.4rem' }}>For {guide.name.toLowerCase()}, the
+                  cause is often hidden, so we suggest a check first.</p>}
+              </div>
+            )}
           </fieldset>
 
           <fieldset>
@@ -143,7 +208,10 @@ export default function HirePost() {
             <legend><span className="step-num">3</span> Where?</legend>
             <label>Area and landmark<input value={f.location_text} onChange={set('location_text')} maxLength={300}
               placeholder="e.g. Kotobabi, near the Methodist chapel" /></label>
-            <span className="hint"><Lock size={12} style={{ verticalAlign: '-1px' }} /> Fixers see this when pricing. Your exact location is only shared with the fixer you choose.</span>
+            <label>GhanaPost GPS address <span className="optional">(optional)</span>
+              <input value={f.digital_address} onChange={set('digital_address')} maxLength={20} placeholder="e.g. GA-183-8164"
+                autoCapitalize="characters" translate="no" /></label>
+            <span className="hint"><Lock size={12} style={{ verticalAlign: '-1px' }} /> Fixers see the area and landmark when pricing. Your exact location is only shared with the fixer you choose.</span>
             <button type="button" onClick={locate} disabled={locating} style={{ width: '100%', marginTop: '0.75rem' }}>
               {locating ? <><span className="spinner" aria-hidden="true" /> Finding you…</>
                 : <><LocateFixed size={19} /> {f.latitude ? 'Update my exact location' : 'Add my exact location (optional)'}</>}

@@ -177,6 +177,11 @@ class TransitionIn(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
 
+class ReferPrivateIn(BaseModel):
+    note: str = Field(min_length=3, max_length=500)
+    skill: str | None = Field(default=None, max_length=30)  # Hire a fixer skill code; default from the category
+
+
 class AssignIn(BaseModel):
     organization_id: int
     user_id: int | None = None

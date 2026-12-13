@@ -7,7 +7,7 @@ is fine at one-zone scale; swap to PostGIS queries when expanding.
 from datetime import datetime, timezone
 from enum import StrEnum
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, false as sa_false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -353,6 +353,9 @@ class FixerProfile(Base):
     momo_network: Mapped[str | None] = mapped_column(String(20))  # mtn | telecel | airteltigo
     id_type: Mapped[str | None] = mapped_column(String(30))  # ghana_card | voter_id | passport | trade_cert
     id_last4: Mapped[str | None] = mapped_column(String(4))  # never the full number
+    # Trust badges, set by a coordinator after checking in person (the ID itself is never stored).
+    id_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
+    references_checked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
     # pending -> approved | rejected; approved <-> paused
     approval_status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
@@ -376,6 +379,10 @@ class ServiceJob(Base):
     zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id"))
     preferred_time: Mapped[str | None] = mapped_column(String(120))
     budget_hint: Mapped[float | None] = mapped_column(Float)
+    digital_address: Mapped[str | None] = mapped_column(String(20))  # GhanaPost GPS, e.g. GA-183-8164
+    job_type: Mapped[str] = mapped_column(String(20), default="repair", server_default="repair")  # repair | inspection
+    intake_answers: Mapped[dict | None] = mapped_column(JSON)  # self-check answers {question: yes|no|not_sure}
+    source_ticket: Mapped[str | None] = mapped_column(String(20))  # public report sent here as private work
     customer_name: Mapped[str] = mapped_column(String(120))
     customer_contact_encrypted: Mapped[str] = mapped_column(Text)
     customer_contact_preference: Mapped[str] = mapped_column(String(20), default="whatsapp")  # whatsapp | sms
@@ -402,6 +409,7 @@ class ServiceJob(Base):
     events: Mapped[list["ServiceJobEvent"]] = relationship(back_populates="job", order_by="ServiceJobEvent.id")
     photos: Mapped[list["ServiceJobPhoto"]] = relationship(back_populates="job", order_by="ServiceJobPhoto.id")
     reviews: Mapped[list["ServiceReview"]] = relationship(back_populates="job")
+    variations: Mapped[list["ServiceVariation"]] = relationship(back_populates="job", order_by="ServiceVariation.id")
 
 
 class ServiceQuote(Base):
@@ -412,6 +420,11 @@ class ServiceQuote(Base):
     fixer_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     amount: Mapped[float] = mapped_column(Float)
     available_text: Mapped[str] = mapped_column(String(120))  # "Today 3pm"
+    # Itemised price: amount = labour + materials
+    labour_amount: Mapped[float | None] = mapped_column(Float)
+    materials_amount: Mapped[float | None] = mapped_column(Float)
+    warranty_days: Mapped[int | None] = mapped_column(Integer)  # workmanship guarantee; 0 = none
+    duration_text: Mapped[str | None] = mapped_column(String(120))  # "2 days"
     message: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | accepted | declined | withdrawn
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -461,3 +474,19 @@ class ServiceReview(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     job: Mapped[ServiceJob] = relationship(back_populates="reviews")
+
+
+class ServiceVariation(Base):
+    """Extra work found after the fixer arrives. It must be approved by the customer before it is done."""
+
+    __tablename__ = "service_variations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("service_jobs.id"), index=True)
+    fixer_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    amount: Mapped[float] = mapped_column(Float)
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | approved | declined
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    job: Mapped[ServiceJob] = relationship(back_populates="variations")

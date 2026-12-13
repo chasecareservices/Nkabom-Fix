@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
-  BrickWall, CheckCircle2, Flame, Hammer, House, ImageOff, PaintRoller, Plug, Sparkles, Star, Wrench, Zap,
+  BadgeCheck, BrickWall, Bug, CheckCircle2, Droplets, Flame, Hammer, House, IdCard, ImageOff, PaintRoller, Plug,
+  ShieldCheck, Snowflake, Sparkles, Star, SunMedium, Toilet, Wrench, Zap,
 } from 'lucide-react'
 import { api } from '../../api.js'
 import { JOB_STATUS, fmtDate } from '../../labels.js'
@@ -9,7 +10,8 @@ import { initials } from '../../components/ui.jsx'
 const SKILL_ICONS = {
   plumbing: [Wrench, 'blue'], electrical: [Zap, 'gold'], masonry: [BrickWall, 'clay'], carpentry: [Hammer, ''],
   roofing: [House, ''], painting: [PaintRoller, 'clay'], welding: [Flame, 'clay'], appliance: [Plug, 'blue'],
-  cleaning: [Sparkles, ''],
+  cleaning: [Sparkles, ''], septic: [Toilet, 'clay'], borehole: [Droplets, 'blue'], solar: [SunMedium, 'gold'],
+  cooling: [Snowflake, 'blue'], security: [ShieldCheck, ''], pest: [Bug, 'clay'],
 }
 
 export function SkillIcon({ code, small = false }) {
@@ -42,9 +44,53 @@ export function FixerCard({ fixer, children }) {
           <Stars value={fixer.rating} count={fixer.ratings} /> · {fixer.jobs_completed} job{fixer.jobs_completed === 1 ? '' : 's'} done
           {fixer.area && <> · {fixer.area}</>}
         </div>
+        <TrustBadges fixer={fixer} />
       </div>
       {children}
     </div>
+  )
+}
+
+export function TrustBadges({ fixer }) {
+  const badges = [
+    fixer.id_verified && [IdCard, 'Ghana Card checked'],
+    fixer.references_checked && [BadgeCheck, 'References checked'],
+    fixer.jobs_completed >= 5 && [Star, `${fixer.jobs_completed} jobs done`],
+  ].filter(Boolean)
+  if (!badges.length) return null
+  return (
+    <ul className="trust-badges" aria-label="Checks done on this fixer">
+      {badges.map(([Icon, label]) => <li key={label}><Icon size={13} aria-hidden="true" /> {label}</li>)}
+    </ul>
+  )
+}
+
+/** Itemised price: labour (or inspection fee), materials, guarantee, time. */
+export function PriceBreakdown({ quote, inspection = false }) {
+  const money = (v) => `GH₵${Number(v || 0).toLocaleString()}`
+  const rows = [
+    [inspection ? 'Inspection fee' : 'Labour', money(quote.labour_amount ?? quote.amount)],
+    !inspection && quote.materials_amount > 0 && ['Materials (estimate)', money(quote.materials_amount)],
+    !inspection && ['Guarantee on the work', quote.warranty_days ? `${quote.warranty_days} days` : 'None offered'],
+    quote.duration_text && ['Time needed', quote.duration_text],
+  ].filter(Boolean)
+  return (
+    <dl className="price-breakdown">
+      {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+    </dl>
+  )
+}
+
+const ANSWER_TEXT = { yes: 'Yes', no: 'No', not_sure: 'Not sure' }
+
+/** The customer's quick-check answers, as a list (long questions break a two-column layout on phones). */
+export function IntakeAnswers({ answers }) {
+  const rows = Object.entries(answers || {})
+  if (!rows.length) return null
+  return (
+    <ul className="intake-answers" aria-label="Quick checks by the customer">
+      {rows.map(([q, a]) => <li key={q}><span>{q}</span> <strong>{ANSWER_TEXT[a] || a}</strong></li>)}
+    </ul>
   )
 }
 
@@ -127,6 +173,8 @@ const EVENT_LABELS = {
   quote_accepted: 'Price accepted', started: 'Work started', done: 'Marked as done', confirmed: 'Confirmed by customer',
   auto_confirmed: 'Confirmed automatically', disputed: 'Problem reported', dispute_settled: 'Settled by coordinator',
   cancelled: 'Cancelled', photo_added: 'Photo added', customer_rated: 'Customer rated',
+  variation_requested: 'Extra cost asked for', variation_approved: 'Extra cost approved',
+  variation_declined: 'Extra cost declined',
 }
 
 export function JobHistory({ events }) {

@@ -582,3 +582,26 @@ body { top: 0 !important; }
 .photo-banner { display: block; width: 100%; height: auto; max-height: 240px; aspect-ratio: 16 / 5; object-fit: cover; border-radius: var(--radius-lg); margin: 0 0 1rem; background: var(--surface-2); }
 .card-photo { display: block; width: calc(100% + 2.5rem); max-width: none; height: auto; aspect-ratio: 3 / 2; object-fit: cover; margin: -1.25rem -1.25rem 1rem; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
 .hire-photo { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 16px; margin-bottom: 0.5rem; }
+
+/* ---------- Hire a fixer: guided intake, itemised prices, trust badges ---------- */
+.choices.two { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.choices.two .choice { align-items: flex-start; }
+.choice .hint { display: block; font-weight: 400; margin-top: 0.2rem; }
+.intake-guide { margin-top: 1rem; padding: 1rem; border-radius: var(--radius-lg); background: var(--green-50); border: 1px solid var(--green-100); }
+.intake-guide h3 { margin: 0 0 0.25rem; font-size: 1rem; display: flex; align-items: center; gap: 0.4rem; color: var(--green-800); }
+.intake-q { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.6rem 0; border-top: 1px solid var(--green-100); }
+.intake-q > span { flex: 1 1 220px; font-weight: 500; }
+.intake-tip { display: flex; gap: 0.4rem; align-items: flex-start; margin: 0.6rem 0 0; font-size: 0.9rem; color: var(--ink-2); }
+.intake-tip svg { flex-shrink: 0; margin-top: 0.15rem; color: var(--gold-text); }
+.trust-badges { list-style: none; display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.35rem 0 0; padding: 0; }
+.trust-badges li { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.78rem; font-weight: 600; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--green-50); color: var(--green-800); border: 1px solid var(--green-100); }
+.price-breakdown { margin: 0.5rem 0; display: grid; grid-template-columns: 1fr; gap: 0.15rem; font-size: 0.9rem; }
+.price-breakdown > div { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px dashed var(--line); padding: 0.15rem 0; }
+.price-breakdown dt { color: var(--ink-2); }
+.price-breakdown dd { margin: 0; font-weight: 600; }
+.variation-ask { background: var(--gold-100); border-radius: var(--radius-lg); padding: 1rem; border: 1px solid var(--gold-500); }
+.variation-ask h3 { margin-top: 0; }
+.intake-answers { list-style: none; margin: 0.75rem 0; padding: 0; display: grid; gap: 0.35rem; font-size: 0.93rem; }
+.intake-answers li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; border-bottom: 1px dashed var(--line); }
+.intake-answers li span { color: var(--muted); min-width: 0; }
+.intake-answers li strong { flex-shrink: 0; }

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..models import (FixerProfile, JobStatus, Role, ServiceJob, ServiceJobEvent, ServiceQuote, ServiceReview,
-                      User, utcnow)
+                      ServiceVariation, User, utcnow)
 from . import notifications as notify
 from .tickets import bad
 from .triage import aware
@@ -28,12 +28,71 @@ SKILLS: dict[str, str] = {
     "electrical": "Electrical and lighting",
     "masonry": "Masonry, drains and concrete",
     "carpentry": "Carpentry, doors and furniture",
-    "roofing": "Roofing and ceilings",
+    "roofing": "Roofing, gutters and damp walls",
     "painting": "Painting",
     "welding": "Welding and metal work",
-    "appliance": "Appliance and electronics repair",
-    "cleaning": "Cleaning and waste clearing",
+    "appliance": "Appliances and electronics",
+    "cleaning": "Cleaning, rubbish removal and compound clearing",
+    "septic": "Septic tanks and soakaways",
+    "borehole": "Boreholes, pumps and water tanks",
+    "solar": "Solar, inverters and generators",
+    "cooling": "Air conditioners, fridges and freezers",
+    "security": "Gates, locks, CCTV and alarms",
+    "pest": "Fumigation: termites, rodents and insects",
 }
+
+# Guided intake: quick self-checks shown before posting, so the fixer knows what has been ruled out and the
+# customer is not sold the wrong job. inspection=True: the cause is often hidden, so a paid check comes first.
+GUIDES: dict[str, dict] = {
+    "plumbing": {"checks": ["Is water reaching your tank or taps from the main line?",
+                            "Can you see where the water is leaking from?"],
+                 "tip": "A leak on the street or the public main is free to report. Use Report a problem."},
+    "electrical": {"checks": ["Have you checked the fuse box for a switch that has tripped?",
+                              "Is the problem in one room only?",
+                              "Do you smell burning or see sparks?"],
+                   "tip": "If you smell burning or see sparks, switch off the main switch and keep away."},
+    "masonry": {"checks": ["Is the blocked drain inside your compound, not the street drain?",
+                           "Is there a crack that is getting wider?"],
+                "tip": "Street drains are the assembly's job and free to report. Use Report a problem."},
+    "carpentry": {"checks": ["Is it a door or window that will not lock?"]},
+    "roofing": {"checks": ["Have the gutters and downpipes been cleared of leaves recently?",
+                           "Does it leak only in heavy rain?",
+                           "Is it a flat concrete roof?"],
+                "tip": "Blocked gutters are often mistaken for a failed roof. Ask the fixer to check them first.",
+                "inspection": True},
+    "painting": {"checks": ["Are the walls damp or flaking?"],
+                 "tip": "Paint will not last on a damp wall. Fix the leak first."},
+    "welding": {"checks": ["Is it a gate or burglar-proof bars?"]},
+    "appliance": {"checks": ["Does it switch on at all?", "Is it still under the shop's guarantee?"]},
+    "cleaning": {"checks": ["Is the rubbish inside your compound?"],
+                 "tip": "A full public bin or skip is free to report. Use Report a problem."},
+    "septic": {"checks": ["Has the tank been emptied in the last 12 months?",
+                          "Does it overflow mainly when it rains?",
+                          "Does it fill up again soon after being emptied?"],
+               "tip": "If the tank fills again soon after emptying, the soakaway may be the real problem. "
+                      "Ask for it to be checked, not just emptied.",
+               "inspection": True},
+    "borehole": {"checks": ["Have you checked the pump's switch and fuse?",
+                            "Does the pump make a sound when it is switched on?",
+                            "Is the water tank cracked or leaking?"],
+                 "tip": "A pump, switch or pipe fault costs far less than drilling again. Ask for a check first.",
+                 "inspection": True},
+    "solar": {"checks": ["Does the inverter show an error code or warning light?",
+                         "Are the battery terminals rusty, or is the battery area very hot?",
+                         "Is it the generator that will not start?"],
+              "tip": "Write down any error code on the screen and add a photo of it.",
+              "inspection": True},
+    "cooling": {"checks": ["Has the AC filter been cleaned in the last 3 months?",
+                           "Does it blow air that is not cold?",
+                           "Does the outdoor unit come on?"],
+                "tip": "In Harmattan, dusty filters are a common cause. A clean costs less than a repair."},
+    "security": {"checks": ["Is anyone locked out right now?", "Is it an automatic gate motor?"],
+                 "tip": "For locks, gates and cameras, choose a fixer with the ID-checked badge."},
+    "pest": {"checks": ["Can you see termite mud tunnels or damaged wood?",
+                        "Will children, pets or food be near the area treated?"],
+             "tip": "Ask the fixer which chemical they use and how long to keep everyone out."},
+}
+ANSWERS = {"yes", "no", "not_sure"}
 
 J = JobStatus
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -42,6 +101,9 @@ TEMPLATES = {
     "job_posted": ("Your job {code} is posted. Fixers nearby will send prices. "
                    "Keep this link to see prices and choose one: {link}"),
     "new_quote": "{fixer} offered GH₵{amount} for your job {code} ({when}). See all prices: {link}",
+    "variation_requested": ("{fixer} asks for GH₵{amount} more on job {code}: {reason}. "
+                            "Nothing extra is done until you approve. Approve or decline: {link}"),
+    "variation_decided": "The customer {decision} your extra cost of GH₵{amount} on job {code}.",
     "job_offer": "New paid job {code}: {title} ({skill}) at {location}. Send your price: {link}",
     "quote_accepted": ("Your price for job {code} was accepted: GH₵{amount}. "
                        "Customer details and location: {link}"),
@@ -195,8 +257,14 @@ def announce_job(db: Session, job: ServiceJob, token: str) -> None:
                   location=location, link=fixer_link(job))
 
 
-def submit_quote(db: Session, job: ServiceJob, fixer: User, *, amount: float, available_text: str,
+def submit_quote(db: Session, job: ServiceJob, fixer: User, *, labour: float, materials: float = 0,
+                 warranty_days: int = 0, duration_text: str | None = None, available_text: str,
                  message: str | None) -> ServiceQuote:
+    if job.job_type == "inspection" and materials:
+        bad("For an inspection, send only the inspection fee. Price the repair after you have seen it.")
+    amount = round(labour + (materials or 0), 2)
+    if job.job_type == "inspection":
+        warranty_days = 0  # a guarantee belongs to repair work, not to a check
     profile = require_approved(db, fixer)
     if job.status != J.open:
         bad("This job is no longer taking prices")
@@ -209,6 +277,8 @@ def submit_quote(db: Session, job: ServiceJob, fixer: User, *, amount: float, av
         quote = ServiceQuote(job_id=job.id, fixer_user_id=fixer.id, amount=amount, available_text=available_text)
         db.add(quote)
     quote.amount, quote.available_text, quote.message, quote.status = amount, available_text, message, "pending"
+    quote.labour_amount, quote.materials_amount = labour, materials or 0
+    quote.warranty_days, quote.duration_text = warranty_days, duration_text
     db.flush()
     add_event(db, job, "quote_sent" if is_new else "quote_updated", "fixer", fixer,
               f"{fixer.name}: GH₵{money(amount)}, {available_text}")
@@ -267,6 +337,8 @@ def finish_job(db: Session, job: ServiceJob, fixer: User, note: str | None) -> N
     _own(job, fixer)
     if job.status not in (J.assigned, J.in_progress):
         bad("Only a job you are working on can be marked done")
+    if any(v.status == "pending" for v in job.variations):
+        bad("Wait for the customer to answer your extra-cost request first")
     if not any(p.kind == "after" for p in job.photos):
         bad("Add at least one 'after' photo first, so the customer can see the finished work")
     job.status = J.done
@@ -355,6 +427,47 @@ def auto_confirm(db: Session, now: datetime | None = None) -> int:
                       note=f"No reply from the customer within {settings.hire_auto_confirm_hours} hours")
             count += 1
     return count
+
+
+def request_variation(db: Session, job: ServiceJob, fixer: User, *, amount: float, reason: str) -> ServiceVariation:
+    """Extra work found on site. It is added to the price only if the customer approves."""
+    _own(job, fixer)
+    if job.status not in (J.assigned, J.in_progress):
+        bad("Extra costs can be asked for while the job is under way")
+    if any(v.status == "pending" for v in job.variations):
+        bad("You already have an extra-cost request waiting for the customer")
+    variation = ServiceVariation(job_id=job.id, fixer_user_id=fixer.id, amount=amount, reason=reason)
+    db.add(variation)
+    db.flush()
+    add_event(db, job, "variation_requested", "fixer", fixer, f"GH₵{money(amount)}: {reason}")
+    tell_customer(db, job, "variation_requested", fixer=fixer.name, amount=money(amount), reason=reason[:160],
+                  link=customer_link(job))
+    return variation
+
+
+def decide_variation(db: Session, job: ServiceJob, variation_id: int, approve: bool) -> None:
+    variation = next((v for v in job.variations if v.id == variation_id), None)
+    if variation is None or variation.status != "pending":
+        bad("That extra-cost request is no longer waiting for an answer")
+    if job.status not in (J.assigned, J.in_progress, J.disputed):
+        bad("This job is closed")
+    variation.status = "approved" if approve else "declined"
+    variation.decided_at = utcnow()
+    if approve:
+        job.amount = round((job.amount or 0) + variation.amount, 2)
+        job.platform_fee = round(job.amount * settings.hire_platform_fee_percent / 100, 2)
+    add_event(db, job, f"variation_{variation.status}", "customer", note=f"GH₵{money(variation.amount)}")
+    if job.fixer:
+        tell_user(db, job.fixer, "variation_decided", decision=variation.status, amount=money(variation.amount),
+                  code=job.code)
+
+
+def set_badges(db: Session, profile: FixerProfile, *, id_verified: bool, references_checked: bool,
+               actor: User) -> None:
+    if (id_verified or references_checked) and profile.approval_status != "approved":
+        bad("Approve the fixer before adding badges")
+    profile.id_verified, profile.references_checked = id_verified, references_checked
+    profile.reviewed_by, profile.reviewed_at = actor.id, utcnow()
 
 
 def _own(job: ServiceJob, fixer: User) -> None:

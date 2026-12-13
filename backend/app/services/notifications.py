@@ -34,6 +34,10 @@ TEMPLATES: dict[str, str] = {
     ),
     "ticket_reopened": "{tracking_id} has been reopened and will be reviewed again.",
     "ticket_rejected": "{tracking_id} could not be actioned: {note}",
+    "ticket_private": (
+        "{tracking_id} is on private property, so the public team cannot fix it: {note}. "
+        "You can hire an approved local fixer here: {hire_link}"
+    ),
     "responder_assigned": (
         "New job {tracking_id}: {category} at {location}. Due {due}. "
         "Reply ACCEPT {tracking_id} to take it, or DECLINE {tracking_id} and a reason. {link}"
@@ -87,7 +91,7 @@ def _deliver(db: Session, n: Notification, raw_recipient: str | None) -> None:
     n.error = error
 
 
-PLACEHOLDERS = {"tracking_id", "category", "organization", "due", "note", "location", "link"}
+PLACEHOLDERS = {"tracking_id", "category", "organization", "due", "note", "location", "link", "hire_link"}
 
 
 def template_body(db: Session, key: str) -> str:

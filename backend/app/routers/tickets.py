@@ -31,6 +31,7 @@ from ..schemas import (
     MicroFixTransitionIn,
     NoteIn,
     PriorityIn,
+    ReferPrivateIn,
     ReportIn,
     TicketDetail,
     TicketSummary,
@@ -120,6 +121,12 @@ def history(ticket_id: int, db: Session = Depends(get_db), user: User = Depends(
 def change_status(ticket_id: int, body: TransitionIn, db: Session = Depends(get_db),
                   user: User = Depends(require_roles(Role.coordinator, Role.responder, Role.verifier))):
     t = svc.transition(db, _load(db, ticket_id, user), body.to_status, user, body.note)
+    return ticket_detail(t, user, _microfix(db, t.id))
+
+
+@router.post("/tickets/{ticket_id}/refer-private", response_model=TicketDetail)
+def refer_private(ticket_id: int, body: ReferPrivateIn, db: Session = Depends(get_db), user: User = Depends(COORD)):
+    t = svc.refer_private(db, _load(db, ticket_id, user), user, body.note.strip(), body.skill)
     return ticket_detail(t, user, _microfix(db, t.id))
 
 

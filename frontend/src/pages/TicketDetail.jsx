@@ -155,6 +155,7 @@ export default function TicketDetail() {
             {!readOnly && <NoteForm ticket={t} run={run} />}
           </div>
           {isCoord && <PriorityForm ticket={t} run={run} />}
+          {isCoord && ['new', 'needs_review', 'reopened', 'waiting_info'].includes(t.status) && <ReferPrivateForm ticket={t} run={run} />}
           {(t.resolution_track === 'B' || t.microfix) && <MicroFix ticket={t} run={run} />}
         </div>
       </div>
@@ -271,6 +272,30 @@ function TransitionForm({ ticket, run }) {
         </>
       )}
     </form>
+  )
+}
+
+function ReferPrivateForm({ ticket, run }) {
+  const [note, setNote] = useState('')
+  const [open, setOpen] = useState(false)
+  const submit = (e) => {
+    e.preventDefault()
+    run(() => api(`/tickets/${ticket.id}/refer-private`, { method: 'POST', body: { note } }),
+      'Closed as private property. The resident was sent a Hire a fixer link.').then((ok) => ok && setNote(''))
+  }
+  return (
+    <div className="card subform">
+      <h3>Inside a home or compound?</h3>
+      <p className="small muted">If the fault is on private property, close this report and send the resident a ready-made
+        Hire a fixer link, so it still gets fixed.</p>
+      {!open ? <button className="secondary small" onClick={() => setOpen(true)}>Private property: send to Hire a fixer</button> : (
+        <form onSubmit={submit}>
+          <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} minLength={3} maxLength={500} required
+            placeholder="Why it is private, e.g. the leak is on the pipe inside the compound (sent to the resident)" />
+          <button className="primary small" disabled={note.trim().length < 3}>Close and send the link</button>
+        </form>
+      )}
+    </div>
   )
 }
 
