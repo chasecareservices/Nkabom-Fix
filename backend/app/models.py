@@ -4,10 +4,10 @@ Location is stored as plain latitude/longitude so the pilot runs on SQLite or
 PostgreSQL without PostGIS. Distance checks happen in Python (haversine), which
 is fine at one-zone scale; swap to PostGIS queries when expanding.
 """
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from enum import StrEnum
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, false as sa_false
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, false as sa_false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -74,6 +74,41 @@ class Organization(Base):
     # municipal | utility | waste_operator | facility | zone_team | coordination
     type: Mapped[str] = mapped_column(String(50))
     contact_details: Mapped[str | None] = mapped_column(Text)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Partner readiness checklist (services/partners.py READINESS). A partner takes real tickets only
+    # once every item is ticked; until then only test tickets can be assigned to it.
+    readiness: Mapped[dict] = mapped_column(JSON, default=dict)
+    ready_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    contacts: Mapped[list["PartnerContact"]] = relationship(back_populates="organization",
+                                                           order_by="PartnerContact.id")
+
+
+class PartnerContact(Base):
+    """A named person at a partner: service owner, dispatch, responder, escalation or backup."""
+    __tablename__ = "partner_contacts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    role: Mapped[str] = mapped_column(String(30))
+    name: Mapped[str] = mapped_column(String(200))
+    phone: Mapped[str | None] = mapped_column(String(30))
+    email: Mapped[str | None] = mapped_column(String(200))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    organization: Mapped[Organization] = relationship(back_populates="contacts")
+
+
+class RouteRule(Base):
+    """Routing directory: who receives a category in a zone, optionally for one kind of asset.
+    A ticket keeps a copy of the rule it was routed by (Ticket.route_snapshot)."""
+    __tablename__ = "route_rules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
+    zone_id: Mapped[int | None] = mapped_column(ForeignKey("zones.id"))  # None = every zone
+    asset_class: Mapped[str | None] = mapped_column(String(100))  # e.g. "urban water network"; None = any
+    organization_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"))
+    effective_from: Mapped[date] = mapped_column(Date)
+    approval_reference: Mapped[str | None] = mapped_column(String(300))  # e.g. "MOU signed 2027-01-10"
+    notes: Mapped[str | None] = mapped_column(Text)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -156,6 +191,18 @@ class Ticket(Base):
     escalation_level: Mapped[int] = mapped_column(Integer, default=0)  # 0 none, 1 coordinator, 2 oversight
     reminder_sent: Mapped[bool] = mapped_column(Boolean, default=False)
     first_response_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Stage clocks (Partners v2): accept or decline by, first action by; sla_due_at is the repair target.
+    accept_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # by the current assignee
+    first_action_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    first_action_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stage_alerts: Mapped[list] = mapped_column(JSON, default=list)  # stage alerts already sent
+    hold_reason: Mapped[str | None] = mapped_column(String(40))  # reason code while on hold (waiting_info)
+    next_update_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    partner_reference: Mapped[str | None] = mapped_column(String(100))  # the partner's own work-order number
+    asset_class: Mapped[str | None] = mapped_column(String(100))
+    route_snapshot: Mapped[dict | None] = mapped_column(JSON)  # the routing rule that applied at assignment
+    is_test: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -207,6 +254,7 @@ class TicketEvent(Base):
     from_status: Mapped[str | None] = mapped_column(String(40))
     to_status: Mapped[str | None] = mapped_column(String(40))
     note: Mapped[str | None] = mapped_column(Text)
+    reason_code: Mapped[str | None] = mapped_column(String(40))
     internal: Mapped[bool] = mapped_column(Boolean, default=True)  # internal notes never shown to residents
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

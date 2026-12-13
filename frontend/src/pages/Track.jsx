@@ -20,7 +20,7 @@ const EXPLAIN = {
   assigned: 'The responsible team has been given this job, with a deadline.',
   accepted: 'The responsible team has accepted the job.',
   in_progress: 'Work has started.',
-  waiting_info: 'The team needs more information. A steward may contact you.',
+  waiting_info: 'Work is on hold for now, for example waiting for materials or details. The team will update you when it moves.',
   resolved_pending_verification: 'The team reports it is fixed. Someone else is now checking the fix.',
   closed: 'The fix has been checked and confirmed. Thank you for reporting!',
   rejected: 'This report could not be acted on. Contact a steward if you think this is wrong.',

@@ -3,7 +3,7 @@ import io
 from datetime import datetime, timedelta
 from statistics import median
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -23,7 +23,7 @@ router = APIRouter()
 
 STATUS_LABELS = {
     "new": "Received", "needs_review": "Being reviewed", "assigned": "Assigned to a team",
-    "accepted": "Accepted by the team", "in_progress": "Work in progress", "waiting_info": "Waiting for information",
+    "accepted": "Accepted by the team", "in_progress": "Work in progress", "waiting_info": "On hold",
     "resolved_pending_verification": "Reported fixed — being verified", "closed": "Verified fixed",
     "reopened": "Reopened", "rejected": "Not actionable",
 }
@@ -39,6 +39,17 @@ def summary(zone_id: int | None = None, category_id: int | None = None, organiza
             _: User = Depends(require_roles(Role.coordinator, Role.oversight))):
     return metrics_svc.summary(db, zone_id=zone_id, category_id=category_id, organization_id=organization_id,
                                date_from=date_from, date_to=date_to)
+
+
+@router.get("/metrics/partners", tags=["metrics"])
+def partner_review(days: int = Query(default=30, ge=1, le=366), db: Session = Depends(get_db),
+                   _: User = Depends(require_roles(Role.coordinator, Role.oversight))):
+    """Monthly partner review: stage measures per partner. Rates need at least 5 tickets."""
+    from ..services import partners
+
+    now = utcnow()
+    return {"days": days, "min_sample": partners.MIN_SAMPLE,
+            "partners": partners.partner_review(db, now - timedelta(days=days), now)}
 
 
 @router.get("/metrics/export.csv", tags=["metrics"])

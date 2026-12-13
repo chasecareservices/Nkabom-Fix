@@ -4,6 +4,7 @@ from ..config import settings
 from ..models import ACTIVE_STATUSES, MicroFixProject, Role, Ticket, TicketStatus as S, User, utcnow
 from ..schemas import (AttachmentOut, CategoryOut, EventOut, FeedbackOut, MicroFixOut, ReportOut, TicketDetail,
                        TicketSummary)
+from ..services import partners
 from ..services.tickets import allowed_transitions
 from ..services.triage import aware, unique_confirmations
 
@@ -61,6 +62,9 @@ def _summary_fields(t: Ticket, user: User | None = None) -> dict:
         confirmations=unique_confirmations(t),
         created_at=aware(t.created_at),
         updated_at=aware(t.updated_at),
+        partner_reference=t.partner_reference,
+        is_test=bool(t.is_test),
+        stage_alerts=list(t.stage_alerts or []),
     )
 
 
@@ -94,7 +98,17 @@ def ticket_detail(t: Ticket, user: User, microfix: MicroFixProject | None, feedb
         reopen_count=t.reopen_count,
         reports=reports,
         attachments=[AttachmentOut.model_validate(a) for a in t.attachments if not hide or a.kind == "evidence"],
-        allowed_transitions=allowed_transitions(user, t),
+        allowed_transitions=(allowed := allowed_transitions(user, t)),
+        accept_due_at=aware(t.accept_due_at),
+        accepted_at=aware(t.accepted_at),
+        first_action_due_at=aware(t.first_action_due_at),
+        first_action_at=aware(t.first_action_at),
+        hold_reason=t.hold_reason,
+        hold_reason_label=partners.HOLD_REASONS.get(t.hold_reason) if t.hold_reason else None,
+        next_update_at=aware(t.next_update_at),
+        asset_class=t.asset_class,
+        route_snapshot=t.route_snapshot,
+        reason_options={to: r for to in allowed if (r := partners.reasons_for(to, t.status)) is not None},
         microfix=MicroFixOut.model_validate(microfix) if microfix else None,
         feedback=[FeedbackOut(id=f.id, rating=f.rating, comment=None if hide else f.comment, channel=f.channel,
                               created_at=aware(f.created_at)) for f in feedback],
@@ -105,4 +119,5 @@ def event_out(e) -> EventOut:
     return EventOut(
         id=e.id, event_type=e.event_type, from_status=e.from_status, to_status=e.to_status, note=e.note,
         internal=e.internal, actor_name=e.actor.name if e.actor else None, created_at=aware(e.created_at),
+        reason_code=e.reason_code, reason_label=partners.reason_label(e.reason_code, e.event_type, e.to_status),
     )

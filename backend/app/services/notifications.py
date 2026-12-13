@@ -27,9 +27,10 @@ TEMPLATES: dict[str, str] = {
         "Thank you. This problem was already reported as {tracking_id}. "
         "Your report was added as a confirmation, which raises its priority."
     ),
-    "ticket_assigned": "Update on {tracking_id}: assigned to {organization}. Target date: {due}.",
+    # No date by default: a repair target is an internal follow-up clock until the partner agrees to publish it.
+    "ticket_assigned": "Update on {tracking_id}: assigned to {organization}. We will tell you when work moves.",
     "ticket_in_progress": "Update on {tracking_id}: work has started.",
-    "ticket_waiting_info": "Update on {tracking_id}: the team needs more information. A steward may contact you.",
+    "ticket_waiting_info": "Update on {tracking_id}: work is on hold for now ({reason}). We will update you when it moves.",
     "ticket_resolved": "Update on {tracking_id}: the team reports it is fixed. It is now being verified.",
     "ticket_closed": (
         "{tracking_id} is fixed and closed. Rate it: reply RATE {tracking_id} 1-5 (5 = very happy). "
@@ -56,6 +57,22 @@ TEMPLATES: dict[str, str] = {
     ),
     "sla_overdue_oversight": (
         "Second escalation: {tracking_id} ({category}) assigned to {organization} is still overdue (due {due}). {link}"
+    ),
+    "stage_accept_overdue": (
+        "{tracking_id} ({category}) sent to {organization} has not been accepted or declined in time. "
+        "Please confirm who owns it. {link}"
+    ),
+    "stage_first_action_overdue": (
+        "{tracking_id} ({category}) at {organization} has had no first action (visit, work order or update) in time. {link}"
+    ),
+    "hold_update_due": "{tracking_id} ({category}) at {organization} is on hold ({reason}) and its update is due now. {link}",
+    "partner_escalation": (
+        "Nkabom Fix escalation: {tracking_id} ({category} at {location}) assigned to {organization} "
+        "passed its repair target ({due}). Please review with your team."
+    ),
+    "partner_escalation_owner": (
+        "Nkabom Fix: {tracking_id} ({category} at {location}) assigned to {organization} is well past its "
+        "repair target ({due}). It has been raised with oversight."
     ),
 }
 
@@ -107,7 +124,7 @@ def _deliver(db: Session, n: Notification, raw_recipient: str | None) -> None:
     n.error = error
 
 
-PLACEHOLDERS = {"tracking_id", "category", "organization", "due", "note", "location", "link", "hire_link"}
+PLACEHOLDERS = {"tracking_id", "category", "organization", "due", "note", "location", "link", "hire_link", "reason"}
 
 
 def template_body(db: Session, key: str) -> str:

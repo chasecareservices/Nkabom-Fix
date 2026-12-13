@@ -56,7 +56,7 @@ HELP = (
 
 STATUS_WORDS = {
     S.assigned: "new, not accepted yet", S.accepted: "accepted", S.in_progress: "in progress",
-    S.waiting_info: "waiting for information",
+    S.waiting_info: "on hold",
 }
 
 
@@ -210,7 +210,7 @@ def _handle(db: Session, user: User, session: ConversationSession, kind: str, te
             return f"Please give a reason, for example DECLINE {tid} this road belongs to the highway authority."
         if ticket.status != S.assigned:
             return f"{tid} can only be declined before it is accepted. Ask the coordinator to reassign it."
-        svc.transition(db, ticket, S.needs_review, user, f"{note} ({VIA})")
+        svc.transition(db, ticket, S.needs_review, user, f"{note} ({VIA})", reason_code=_decline_reason(note))
         return f"{tid} has been sent back to the coordinator. Thank you."
     if cmd == "START":
         if ticket.status == S.in_progress:
@@ -223,7 +223,7 @@ def _handle(db: Session, user: User, session: ConversationSession, kind: str, te
         if ticket.status == S.waiting_info:
             return f"{tid} is already waiting for information. Reply START {tid} to resume."
         _move(db, ticket, user, [S.accepted], f"Accepted {VIA}")
-        svc.transition(db, ticket, S.waiting_info, user, f"{note} ({VIA})")
+        svc.transition(db, ticket, S.waiting_info, user, f"{note} ({VIA})", reason_code="awaiting_resident")
         return f"{tid} is waiting for information. The coordinator has your question. Reply START {tid} to resume."
     if cmd == "DONE":
         if not any(a.kind == "evidence" for a in ticket.attachments):
@@ -233,3 +233,13 @@ def _handle(db: Session, user: User, session: ConversationSession, kind: str, te
               note or f"Marked done {VIA}")
         return f"Thank you. {tid} is marked done and will now be checked."
     return HELP
+
+
+def _decline_reason(note: str) -> str:
+    """WhatsApp declines are free text: pick the reason code their words point to, else "other"."""
+    words = note.lower()
+    if any(w in words for w in ("not ours", "not our", "belongs to", "wrong", "another", "highway", "authority")):
+        return "wrong_owner"
+    if "duplicate" in words or "already" in words:
+        return "duplicate"
+    return "other"

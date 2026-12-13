@@ -30,6 +30,7 @@ from ..schemas import (
     MicroFixOut,
     MicroFixTransitionIn,
     NoteIn,
+    PartnerReferenceIn,
     PriorityIn,
     ReferPrivateIn,
     ReportIn,
@@ -39,6 +40,7 @@ from ..schemas import (
     VerifyIn,
 )
 from ..security import STAFF, decrypt_contact, encrypt_contact, reporter_reference, require_roles
+from ..services import partners
 from ..services import tickets as svc
 from ..services.triage import aware, duplicate_candidates, refresh_priority
 from .. import storage
@@ -97,7 +99,7 @@ def list_tickets(status: str | None = None, zone_id: int | None = None, category
             query = query.where(Ticket.public_tracking_id.ilike(like))
         else:
             query = query.where(or_(Ticket.public_tracking_id.ilike(like), Ticket.description.ilike(like),
-                                    Ticket.location_text.ilike(like)))
+                                    Ticket.location_text.ilike(like), Ticket.partner_reference.ilike(like)))
     rows = db.scalars(query.order_by(Ticket.priority_score.desc(), Ticket.created_at.desc()).limit(min(limit, 500))).all()
     out = [ticket_summary(t, user) for t in rows]
     if sla:
@@ -120,7 +122,8 @@ def history(ticket_id: int, db: Session = Depends(get_db), user: User = Depends(
 @router.post("/tickets/{ticket_id}/transition", response_model=TicketDetail)
 def change_status(ticket_id: int, body: TransitionIn, db: Session = Depends(get_db),
                   user: User = Depends(require_roles(Role.coordinator, Role.responder, Role.verifier))):
-    t = svc.transition(db, _load(db, ticket_id, user), body.to_status, user, body.note)
+    t = svc.transition(db, _load(db, ticket_id, user), body.to_status, user, body.note,
+                       reason_code=body.reason_code, next_update_at=body.next_update_at)
     return ticket_detail(t, user, _microfix(db, t.id))
 
 
@@ -133,7 +136,34 @@ def refer_private(ticket_id: int, body: ReferPrivateIn, db: Session = Depends(ge
 @router.post("/tickets/{ticket_id}/assign", response_model=TicketDetail)
 def assign(ticket_id: int, body: AssignIn, db: Session = Depends(get_db), user: User = Depends(COORD)):
     t = svc.assign(db, _load(db, ticket_id, user), organization_id=body.organization_id, user_id=body.user_id,
-                   track=body.resolution_track, actor=user, note=body.note, sla_hours=body.sla_hours)
+                   track=body.resolution_track, actor=user, note=body.note, sla_hours=body.sla_hours,
+                   asset_class=body.asset_class, test_assignment=body.test_assignment)
+    return ticket_detail(t, user, _microfix(db, t.id))
+
+
+@router.get("/tickets/{ticket_id}/routing")
+def routing(ticket_id: int, asset_class: str | None = None, db: Session = Depends(get_db), user: User = Depends(COORD)):
+    """What the routing directory says for this ticket, and the kinds of asset it knows for it."""
+    t = _load(db, ticket_id, user)
+    rule = partners.suggest_route(db, t, asset_class)
+    org = db.get(Organization, rule.organization_id) if rule else None
+    fallback = t.category.default_organization_id if not rule else None
+    return {
+        "asset_classes": partners.asset_classes(db, t),
+        "suggested_organization_id": rule.organization_id if rule else fallback,
+        "source": "directory" if rule else ("category" if fallback else None),
+        "rule": None if not rule else {
+            "id": rule.id, "organization": org.name if org else None, "asset_class": rule.asset_class,
+            "zone_specific": rule.zone_id is not None, "effective_from": rule.effective_from.isoformat(),
+            "approval_reference": rule.approval_reference, "notes": rule.notes,
+        },
+    }
+
+
+@router.put("/tickets/{ticket_id}/partner-reference", response_model=TicketDetail)
+def partner_reference(ticket_id: int, body: PartnerReferenceIn, db: Session = Depends(get_db),
+                      user: User = Depends(require_roles(Role.coordinator, Role.responder))):
+    t = svc.set_partner_reference(db, _load(db, ticket_id, user), user, body.partner_reference)
     return ticket_detail(t, user, _microfix(db, t.id))
 
 

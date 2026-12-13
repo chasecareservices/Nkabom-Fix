@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db import SessionLocal
+from .services import partners
 from .models import Category, Organization, Role, SLAPolicy, User, Zone
 from .security import hash_password
 
@@ -54,6 +55,8 @@ def seed(db: Session, demo_users: bool = True) -> bool:
         "zone_team": Organization(name="Zone 1 Community Repair Team", type="zone_team"),
         "coord": Organization(name="Pilot Coordination Office", type="coordination"),
     }
+    for o in orgs.values():  # demo partners start ready; real partners tick the checklist in Settings
+        partners.set_readiness(o, {k: True for k in partners.READINESS})
     db.add_all(orgs.values())
     db.flush()
 

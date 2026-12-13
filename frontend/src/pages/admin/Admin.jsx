@@ -10,29 +10,49 @@ const ORG_TYPES = ['municipal', 'utility', 'waste_operator', 'facility', 'zone_t
   .map((v) => ({ value: v, label: v.replace('_', ' ') }))
 const ROLES = ['coordinator', 'steward', 'responder', 'verifier', 'oversight', 'admin'].map((v) => ({ value: v, label: v }))
 
+// Partner readiness checklist (same keys as the server's services/partners.py READINESS).
+const READINESS = [
+  ['agreement_signed', 'Partnership agreement signed'],
+  ['schedule_agreed', 'Service schedule agreed (categories, areas, targets)'],
+  ['focal_people', 'Dispatch and responder contacts named'],
+  ['escalation_contact', 'Escalation contact named'],
+  ['backup_contact', 'Backup contact named'],
+  ['staff_trained', 'Staff trained on Nkabom Fix'],
+  ['test_passed', 'A test ticket went through end to end'],
+]
+const CONTACT_ROLES = [
+  ['service_owner', 'Accountable service owner'], ['dispatch', 'Dispatch focal person'],
+  ['responder', 'Operational responder'], ['escalation', 'Escalation focal person'], ['backup', 'Backup contact'],
+].map(([value, label]) => ({ value, label }))
+
 const POLYGON_HINT = '{"type":"Polygon","coordinates":[[[-0.21,5.55],[-0.19,5.55],[-0.19,5.57],[-0.21,5.57],[-0.21,5.55]]]}'
 
 export default function Admin() {
   const { hasRole, user } = useAuth()
   const isAdmin = user.role === 'admin'
   const tabs = [
-    ['zones', 'Zones'], ['categories', 'Categories'], ['organizations', 'Organizations'], ['sla', 'SLA policies'],
+    ['zones', 'Zones'], ['categories', 'Categories'], ['organizations', 'Organizations'], ['contacts', 'Partner contacts'],
+    ['routes', 'Routing'], ['sla', 'Deadlines'],
     ['templates', 'Messages'], ...(isAdmin ? [['users', 'Users'], ['audit', 'Audit log']] : []),
   ]
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') || 'zones'
   const [orgs, setOrgs] = useState([])
   const [cats, setCats] = useState([])
+  const [zones, setZones] = useState([])
+  const [today] = useState(() => new Date().toISOString().slice(0, 10))
 
   // Option lists for selects; refreshed when switching tabs so new entries appear.
   useEffect(() => {
     api('/admin/organizations').then(setOrgs)
     api('/admin/categories').then(setCats)
+    api('/admin/zones').then(setZones)
   }, [tab])
 
   if (!hasRole('coordinator')) return <p className="error" role="alert">Only coordinators and admins can change configuration.</p>
   const orgOptions = orgs.map((o) => ({ value: o.id, label: o.name + (o.active ? '' : ' (inactive)') }))
   const catOptions = cats.map((c) => ({ value: c.id, label: c.name }))
+  const zoneOptions = zones.map((z) => ({ value: z.id, label: z.name }))
 
   return (
     <section>
@@ -80,23 +100,73 @@ export default function Admin() {
         <ConfigTable title="Organizations" path="/admin/organizations"
           intro="Departments, utilities, operators, facility managers and zone repair teams that receive tickets."
           empty={{ name: '', type: 'municipal', contact_details: '', active: true }}
+          rowNote={<p className="small muted">A partner gets real tickets only when every readiness item is ticked.
+            Until then you can send it test tickets to try the hand-off. Name its people under Partner contacts.</p>}
           fields={[
             { key: 'name', label: 'Name', type: 'text', required: true },
             { key: 'type', label: 'Type', type: 'select', required: true, options: ORG_TYPES },
-            { key: 'contact_details', label: 'Contact details', type: 'textarea' },
+            { key: 'ready', label: 'Ready for real tickets', type: 'checkbox', listOnly: true },
+            { key: 'contact_details', label: 'Contact details', type: 'textarea', hideInList: true },
+            { key: 'active', label: 'Active', type: 'checkbox' },
+            ...READINESS.map(([k, label]) => ({ key: `ready_${k}`, label, type: 'checkbox', hideInList: true, wideRow: true })),
+          ]}
+          fromRow={(row) => ({ ...row, ...Object.fromEntries(READINESS.map(([k]) => [`ready_${k}`, Boolean(row.readiness?.[k])])) })}
+          toBody={(body) => {
+            const out = { name: body.name, type: body.type, contact_details: body.contact_details || null, active: body.active }
+            out.readiness = Object.fromEntries(READINESS.map(([k]) => [k, Boolean(body[`ready_${k}`])]))
+            return out
+          }}
+          display={{ ready: (r) => (r.ready ? 'Yes' : `No (${READINESS.filter(([k]) => !r.readiness?.[k]).length} to do)`) }}
+        />
+      )}
+
+      {tab === 'contacts' && (
+        <ConfigTable title="Partner contacts" path="/admin/partner-contacts" canDelete
+          intro="Named people at each partner. Escalation contacts are messaged when a ticket misses a stage or its repair target; the service owner when it reaches oversight. They need no Nkabom Fix account."
+          empty={{ organization_id: '', role: 'dispatch', name: '', phone: '', email: '', active: true }}
+          fields={[
+            { key: 'organization_id', label: 'Organization', type: 'select', numeric: true, required: true, options: orgOptions },
+            { key: 'role', label: 'Role', type: 'select', required: true, options: CONTACT_ROLES },
+            { key: 'name', label: 'Name', type: 'text', required: true },
+            { key: 'phone', label: 'Phone (WhatsApp or SMS)', type: 'text', placeholder: '+233 24 400 0000' },
+            { key: 'email', label: 'Email', type: 'text' },
             { key: 'active', label: 'Active', type: 'checkbox' },
           ]}
+          toBody={(b) => ({ ...b, phone: b.phone || null, email: b.email || null })}
+        />
+      )}
+
+      {tab === 'routes' && (
+        <ConfigTable title="Routing" path="/admin/routes"
+          intro="Who receives each problem type, per area and kind of asset. The most specific rule wins: an area rule beats an all-areas rule, and an asset rule beats an any-asset rule. Tickets keep the rule that applied when they were assigned. Without a rule, the category's usual responder is suggested."
+          empty={{ category_id: '', zone_id: '', asset_class: '', organization_id: '', effective_from: today, approval_reference: '', notes: '', active: true }}
+          fields={[
+            { key: 'category_id', label: 'Category', type: 'select', numeric: true, required: true, options: catOptions },
+            { key: 'zone_id', label: 'Area', type: 'select', numeric: true, options: zoneOptions, help: 'Leave empty for every area.' },
+            { key: 'asset_class', label: 'Kind of asset', type: 'text', placeholder: 'e.g. Urban water network',
+              help: 'Optional. Staff pick it when assigning, e.g. urban network vs community system.' },
+            { key: 'organization_id', label: 'Receives it', type: 'select', numeric: true, required: true, options: orgOptions },
+            { key: 'effective_from', label: 'In force from', type: 'date', required: true },
+            { key: 'approval_reference', label: 'Partner approval', type: 'text', placeholder: 'e.g. MOU signed 10 Jan 2027' },
+            { key: 'notes', label: 'Notes', type: 'textarea', hideInList: true },
+            { key: 'active', label: 'Active', type: 'checkbox' },
+          ]}
+          display={{ zone_id: (r) => zones.find((z) => z.id === r.zone_id)?.name || 'All areas', asset_class: (r) => r.asset_class || 'Any' }}
         />
       )}
 
       {tab === 'sla' && (
-        <ConfigTable title="SLA policies" path="/admin/sla-policies" canDelete
-          intro="Deadline set when a ticket is assigned. A policy with no organization type is the default for that category."
-          empty={{ category_id: '', organization_type: '', duration_hours: 72, remind_before_hours: 12, oversight_after_overdue_hours: 48 }}
+        <ConfigTable title="Deadlines" path="/admin/sla-policies" canDelete
+          intro="Clocks that start when a ticket is assigned: accept or decline, first action (visit, work order or update), and the repair target. Until a partner agrees them, treat them as internal follow-up clocks, not promises to residents. A policy with no organization type is the default for that category."
+          empty={{ category_id: '', organization_type: '', duration_hours: 72, remind_before_hours: 12, oversight_after_overdue_hours: 48, accept_within_hours: 48, first_action_within_hours: '' }}
           fields={[
             { key: 'category_id', label: 'Category', type: 'select', numeric: true, required: true, options: catOptions },
             { key: 'organization_type', label: 'Organization type', type: 'select', options: ORG_TYPES },
-            { key: 'duration_hours', label: 'Deadline (hours)', type: 'number', required: true },
+            { key: 'accept_within_hours', label: 'Accept or decline within (hours)', type: 'number',
+              help: 'Leave empty for no accept clock.' },
+            { key: 'first_action_within_hours', label: 'First action within (hours)', type: 'number',
+              help: 'Leave empty for no first-action clock.' },
+            { key: 'duration_hours', label: 'Repair target (hours)', type: 'number', required: true },
             { key: 'remind_before_hours', label: 'Remind responder (hours before)', type: 'number', required: true },
             { key: 'oversight_after_overdue_hours', label: 'Escalate to oversight (hours overdue)', type: 'number',
               help: 'Leave empty to never escalate to oversight.' },

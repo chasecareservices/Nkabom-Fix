@@ -4,7 +4,7 @@ export const STATUS_LABELS = {
   assigned: 'Assigned',
   accepted: 'Accepted',
   in_progress: 'In progress',
-  waiting_info: 'Waiting for information',
+  waiting_info: 'On hold',
   resolved_pending_verification: 'Resolved – pending verification',
   closed: 'Closed',
   reopened: 'Reopened',
@@ -25,7 +25,7 @@ export const TRANSITION_LABELS = {
   rejected: 'Reject',
   accepted: 'Accept',
   in_progress: 'Start / resume work',
-  waiting_info: 'Request information',
+  waiting_info: 'Put on hold / need info',
   resolved_pending_verification: 'Mark resolved',
   reopened: 'Reopen',
 }
