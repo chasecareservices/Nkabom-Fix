@@ -24,7 +24,7 @@ _COORDS = re.compile(r"^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$")
 
 STATUS_WORDS = {
     "new": "received", "needs_review": "being reviewed", "assigned": "assigned to a team",
-    "accepted": "accepted by the team", "in_progress": "being worked on", "waiting_info": "waiting for information",
+    "accepted": "accepted by the team", "in_progress": "being worked on", "waiting_info": "on hold",
     "resolved_pending_verification": "reported fixed, being verified", "closed": "verified fixed",
     "reopened": "reopened", "rejected": "not actionable",
 }

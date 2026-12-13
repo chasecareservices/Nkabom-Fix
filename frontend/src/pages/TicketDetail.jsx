@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { api, downloadFile } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import {
-  AlertTriangle, ArrowLeft, CheckCircle2, FileImage, History, MapPin, Paperclip, Star, Users, Zap,
+  AlertTriangle, ArrowLeft, Building, CheckCircle2, FileImage, FlaskConical, History, MapPin, Paperclip, Star, Users, Zap,
 } from 'lucide-react'
 import { CategoryIcon, Loading, StatusPill } from '../components/ui.jsx'
 import { SLA_LABELS, STATUS_LABELS, TRANSITION_LABELS, dueText, fmtDate } from '../labels.js'
@@ -59,6 +59,7 @@ export default function TicketDetail() {
           <div className="muted small">{t.category.name} · reported {fmtDate(t.created_at)} via {t.source_channel}</div>
         </div>
         <div className="meta">
+          {t.is_test && <span className="badge"><FlaskConical size={12} /> Test ticket</span>}
           {t.escalation_level > 0 && <span className="badge warn"><AlertTriangle size={12} /> Escalated L{t.escalation_level}</span>}
           <StatusPill status={t.status} big />
         </div>
@@ -82,11 +83,13 @@ export default function TicketDetail() {
               <dt>Reports</dt><dd>{t.confirmations} {t.confirmations === 1 ? 'person' : 'people'}</dd>
               <dt>Priority</dt><dd><strong>{t.priority_score}</strong> <span className="muted small">{t.priority_reason}</span></dd>
               <dt>Assigned to</dt><dd>{t.assigned_organization_name || <span className="muted">Unassigned</span>}{t.resolution_track && <span className="badge">Track {t.resolution_track}</span>}</dd>
-              <dt>Deadline</dt><dd className={`sla sla-${t.sla_state}`}>{SLA_LABELS[t.sla_state]}{t.sla_due_at && <span style={{ fontWeight: 500 }}> · {fmtDate(t.sla_due_at)}</span>}
+              <dt>Repair target</dt><dd className={`sla sla-${t.sla_state}`}>{SLA_LABELS[t.sla_state]}{t.sla_due_at && <span style={{ fontWeight: 500 }}> · {fmtDate(t.sla_due_at)}</span>}
                 {slaLive && <span style={{ fontWeight: 500 }}> ({dueText(t.sla_due_at)})</span>}</dd>
               {t.reopen_count > 0 && <><dt>Reopened</dt><dd>{t.reopen_count}×</dd></>}
             </dl>
           </div>
+
+          {t.assigned_organization_id && <PartnerCard key={t.partner_reference || ''} ticket={t} run={run} canEditRef={!readOnly && hasRole('coordinator', 'responder')} />}
 
           {isCoord && t.possible_duplicate && <Duplicates ticket={t} run={run} />}
 
@@ -134,6 +137,7 @@ export default function TicketDetail() {
                 <li key={e.id}>
                   <strong style={{ textTransform: 'capitalize' }}>{e.event_type.replaceAll('_', ' ')}</strong>
                   {e.to_status && <> → {STATUS_LABELS[e.to_status]}</>}
+                  {e.reason_label && <span className="badge">{e.reason_label}</span>}
                   <br /><span>{fmtDate(e.created_at)}{e.actor_name && ` · ${e.actor_name}`}</span>
                   {e.note && <div className="note">{e.note}{e.internal && e.event_type === 'note' && <span className="badge">internal</span>}</div>}
                 </li>
@@ -160,6 +164,66 @@ export default function TicketDetail() {
         </div>
       </div>
     </section>
+  )
+}
+
+const STAGE_MISSED = { accept: 'Not accepted in time', first_action: 'No first action in time', hold: 'Hold update overdue' }
+
+function Clock({ label, due, done, doneLabel, missed }) {
+  if (!due && !done) return null
+  const late = missed && !done
+  const lateDone = due && done && new Date(done) > new Date(due)
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>
+        {done ? <><CheckCircle2 size={14} color="var(--green-600)" style={{ verticalAlign: '-2px' }} /> {doneLabel} {fmtDate(done)}
+          {lateDone && <span className="badge warn">late</span>}</>
+          : <span className={late ? 'sla sla-overdue' : ''}>by {fmtDate(due)}{late && ' · missed'}</span>}
+      </dd>
+    </>
+  )
+}
+
+function PartnerCard({ ticket: t, run, canEditRef }) {
+  const [ref, setRef] = useState(t.partner_reference || '')
+  const snap = t.route_snapshot
+  const save = (e) => {
+    e.preventDefault()
+    run(() => api(`/tickets/${t.id}/partner-reference`, { method: 'PUT', body: { partner_reference: ref || null } }),
+      'Partner reference saved.')
+  }
+  return (
+    <div className="card">
+      <div className="card-head"><h2><Building size={19} color="var(--green-600)" /> Partner: {t.assigned_organization_name}</h2></div>
+      {t.stage_alerts.length > 0 && (
+        <p className="row wrap" style={{ gap: '.4rem', margin: '0 0 .5rem' }}>
+          {t.stage_alerts.map((a) => <span key={a} className="badge warn"><AlertTriangle size={12} /> {STAGE_MISSED[a] || a}</span>)}
+        </p>
+      )}
+      <dl>
+        <Clock label="Accept or decline" due={t.accept_due_at} done={t.accepted_at} doneLabel="Accepted"
+          missed={t.stage_alerts.includes('accept')} />
+        <Clock label="First action" due={t.first_action_due_at} done={t.first_action_at} doneLabel="Started"
+          missed={t.stage_alerts.includes('first_action')} />
+        {t.status === 'waiting_info' && (
+          <><dt>On hold</dt><dd>{t.hold_reason_label || 'On hold'}{t.next_update_at && <> · next update by {fmtDate(t.next_update_at)}</>}</dd></>
+        )}
+        {t.asset_class && <><dt>Kind of asset</dt><dd>{t.asset_class}</dd></>}
+        {snap && (
+          <><dt>Routed by</dt><dd>{snap.rule_id ? <>Routing directory{snap.approval_reference && ` (${snap.approval_reference})`}</> : 'No directory rule'}
+            {!snap.followed_directory && <span className="badge warn">different from directory</span>}</dd></>
+        )}
+        <dt>Partner reference</dt>
+        <dd>{canEditRef ? (
+          <form onSubmit={save} className="row" style={{ margin: 0 }}>
+            <input value={ref} onChange={(e) => setRef(e.target.value)} maxLength={100} placeholder="Their work-order number"
+              aria-label="Partner reference" style={{ maxWidth: 220 }} />
+            <button className="secondary small" disabled={ref === (t.partner_reference || '')}>Save</button>
+          </form>
+        ) : (t.partner_reference || <span className="muted">—</span>)}</dd>
+      </dl>
+    </div>
   )
 }
 
@@ -194,78 +258,130 @@ function ReportRow({ ticket, report: r, canReveal }) {
 
 function AssignForm({ ticket, run }) {
   const [orgs, setOrgs] = useState([])
-  // Pre-select the current fixer, or else the usual fixer for this type of problem (Settings → Categories).
-  const suggested = ticket.assigned_organization_id || ticket.category.default_organization_id || ''
-  const [org, setOrg] = useState(suggested ? String(suggested) : '')
-  const [track, setTrack] = useState('A')
+  const [org, setOrg] = useState(ticket.assigned_organization_id ? String(ticket.assigned_organization_id) : '')
+  const [trackChoice, setTrack] = useState(null)
   const [hours, setHours] = useState('')
   const [note, setNote] = useState('')
+  const [asset, setAsset] = useState(ticket.asset_class || '')
+  const [route, setRoute] = useState(null)
+  const [test, setTest] = useState(false)
   useEffect(() => {
-    api('/config/organizations').then((list) => {
-      const usable = list.filter((x) => x.type !== 'coordination')
-      setOrgs(usable)
-      const o = usable.find((x) => String(x.id) === String(suggested))
-      if (o && o.type === 'zone_team' && ticket.category.community_resolvable) setTrack('B')
-      else if (!o) setOrg('')
-    })
-  }, [suggested, ticket.category.community_resolvable])
-  const usual = orgs.find((x) => x.id === ticket.category.default_organization_id)
+    api('/config/organizations').then((list) => setOrgs(list.filter((x) => x.type !== 'coordination')))
+  }, [])
+  // Ask the routing directory who should get this ticket, for the kind of asset chosen.
+  useEffect(() => {
+    api(`/tickets/${ticket.id}/routing${asset ? `?asset_class=${encodeURIComponent(asset)}` : ''}`).then((r) => {
+      setRoute(r)
+      if (r.suggested_organization_id && ticket.status !== 'assigned') setOrg(String(r.suggested_organization_id))
+    }).catch(() => setRoute(null))
+  }, [ticket.id, ticket.status, asset])
+  const chosen = orgs.find((x) => String(x.id) === org)
+  // Zone teams take community micro-fixes (Track B) when the category allows it; anyone can change it.
+  const track = trackChoice ?? (chosen?.type === 'zone_team' && ticket.category.community_resolvable ? 'B' : 'A')
+  const suggestedId = route?.suggested_organization_id
+  const againstDirectory = route?.source === 'directory' && chosen && chosen.id !== suggestedId
+  const notReady = chosen && !chosen.ready
   const submit = (e) => {
     e.preventDefault()
     run(() => api(`/tickets/${ticket.id}/assign`, {
       method: 'POST',
-      body: { organization_id: Number(org), resolution_track: track, sla_hours: hours ? Number(hours) : null, note: note || null },
-    }), 'Ticket assigned and SLA started.')
+      body: {
+        organization_id: Number(org), resolution_track: track, sla_hours: hours ? Number(hours) : null, note: note || null,
+        asset_class: asset || null, test_assignment: notReady ? test : false,
+      },
+    }), 'Ticket assigned. The partner clocks have started.')
   }
   return (
     <form onSubmit={submit} className="subform">
       <h3>{ticket.status === 'assigned' ? 'Reassign' : 'Assign'}</h3>
-      <select value={org} onChange={(e) => {
-        setOrg(e.target.value)
-        const o = orgs.find((x) => String(x.id) === e.target.value)
-        if (o) setTrack(o.type === 'zone_team' ? 'B' : 'A')
-      }} required aria-label="Organization">
-        <option value="">Choose responsible organization</option>
-        {orgs.map((o) => (
-          <option key={o.id} value={o.id}>{o.name}{o.id === ticket.category.default_organization_id ? ' (usual fixer)' : ''}</option>
-        ))}
-      </select>
-      {usual && String(usual.id) === org && ticket.status !== 'assigned' && (
-        <p className="small muted">Pre-selected: the usual fixer for {ticket.category.name}. Change it if needed.</p>
+      {route?.asset_classes?.length > 0 && (
+        <label>Kind of asset
+          <select value={asset} onChange={(e) => setAsset(e.target.value)}>
+            <option value="">Not sure / any</option>
+            {route.asset_classes.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        </label>
+      )}
+      <label>Send to
+        <select value={org} onChange={(e) => { setOrg(e.target.value); setTrack(null) }} required>
+          <option value="">Choose responsible organization</option>
+          {orgs.map((o) => (
+            <option key={o.id} value={o.id}>{o.name}{o.id === suggestedId ? ' (suggested)' : ''}{o.ready ? '' : ' (not ready yet)'}</option>
+          ))}
+        </select>
+      </label>
+      {route?.source === 'directory' && (
+        <p className="small muted">Routing directory: {route.rule.organization}
+          {route.rule.asset_class ? ` for ${route.rule.asset_class}` : ''}{route.rule.zone_specific ? ' in this area' : ' (all areas)'}
+          {route.rule.approval_reference ? ` · ${route.rule.approval_reference}` : ''}</p>
+      )}
+      {route?.source === 'category' && <p className="small muted">No routing rule yet: suggested the usual responder for {ticket.category.name}.</p>}
+      {againstDirectory && <p className="small warn-text" role="status">This is not the organization in the routing directory. Add a note saying why.</p>}
+      {notReady && (
+        <label className="inline">
+          <input type="checkbox" checked={test} onChange={(e) => setTest(e.target.checked)} />
+          Send as a test ticket: {chosen.name} has not finished its readiness checklist
+        </label>
       )}
       <div className="row">
         <select value={track} onChange={(e) => setTrack(e.target.value)} aria-label="Track">
           <option value="A">Track A – institutional</option>
           <option value="B" disabled={!ticket.category.community_resolvable}>Track B – community micro-fix</option>
         </select>
-        <input type="number" min="1" value={hours} onChange={(e) => setHours(e.target.value)} placeholder="SLA hours (default)" aria-label="SLA hours" />
+        <input type="number" min="1" value={hours} onChange={(e) => setHours(e.target.value)} placeholder="Repair target hours (default)" aria-label="Repair target hours" />
       </div>
-      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" />
-      <button className="primary">Assign</button>
+      <input value={note} onChange={(e) => setNote(e.target.value)} required={againstDirectory}
+        placeholder={againstDirectory ? 'Why a different organization? (required)' : 'Note (optional)'} aria-label="Note" />
+      <button className="primary" disabled={notReady && !test}>Assign</button>
     </form>
   )
+}
+
+const inDays = (n) => {
+  const d = new Date(Date.now() + n * 864e5)
+  return d.toISOString().slice(0, 10)
 }
 
 function TransitionForm({ ticket, run }) {
   const [to, setTo] = useState('')
   const [note, setNote] = useState('')
+  const [reason, setReason] = useState('')
+  const [nextUpdate, setNextUpdate] = useState(inDays(3))
+  const reasons = ticket.reason_options?.[to]
   const submit = (e) => {
     e.preventDefault()
-    run(() => api(`/tickets/${ticket.id}/transition`, { method: 'POST', body: { to_status: to, note: note || null } }),
-      `Status changed to ${STATUS_LABELS[to]}.`).then((ok) => ok && (setTo(''), setNote('')))
+    const body = { to_status: to, note: note || null, reason_code: reasons ? reason : null }
+    // End of the chosen day, so "update by Friday" means by Friday evening.
+    if (to === 'waiting_info' && nextUpdate) body.next_update_at = new Date(`${nextUpdate}T23:59:00`).toISOString()
+    run(() => api(`/tickets/${ticket.id}/transition`, { method: 'POST', body }),
+      `Status changed to ${STATUS_LABELS[to]}.`).then((ok) => ok && (setTo(''), setNote(''), setReason('')))
   }
   return (
     <form onSubmit={submit} className="subform">
       <h3>Update status</h3>
       <div className="row wrap">
         {ticket.allowed_transitions.map((s) => (
-          <button type="button" key={s} className={to === s ? 'primary small' : 'secondary small'} onClick={() => setTo(s)}>
+          <button type="button" key={s} className={to === s ? 'primary small' : 'secondary small'} onClick={() => { setTo(s); setReason('') }}>
             {ticket.status === 'assigned' && s === 'needs_review' ? 'Decline (wrong team)' : TRANSITION_LABELS[s] || STATUS_LABELS[s]}
           </button>
         ))}
       </div>
       {to && (
         <>
+          {reasons && (
+            <label>Reason
+              <select value={reason} onChange={(e) => setReason(e.target.value)} required>
+                <option value="">Choose a reason</option>
+                {Object.entries(reasons).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              </select>
+            </label>
+          )}
+          {to === 'waiting_info' && (
+            <label>Next update by
+              <input type="date" value={nextUpdate} min={inDays(0)} onChange={(e) => setNextUpdate(e.target.value)} required />
+              <span className="small muted">The coordinator is alerted if the ticket is still on hold after this date.</span>
+            </label>
+          )}
           <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Action note (required for most changes)" />
           {to === 'resolved_pending_verification' && <p className="small muted">Upload evidence first (below).</p>}
           <button className="primary">Confirm: {STATUS_LABELS[to]}</button>

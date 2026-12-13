@@ -4,7 +4,7 @@ Zones, categories, organizations and users are deactivated rather than deleted, 
 Every change is written to the audit log. User management is admin-only (prevents role escalation);
 everything else is open to coordinators as well.
 """
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -13,9 +13,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import AuditLog, Category, MessageTemplate, Organization, Role, SLAPolicy, User, Zone
+from ..models import (AuditLog, Category, MessageTemplate, Organization, PartnerContact, Role, RouteRule,
+                      SLAPolicy, User, Zone)
 from ..security import hash_password, normalize_phone, require_roles
 from ..services.notifications import TEMPLATES, PLACEHOLDERS, validate_template
+from ..services import partners
 from ..services.tickets import audit
 from ..services.triage import aware
 
@@ -175,30 +177,202 @@ class OrganizationIn(BaseModel):
         return v
 
 
-class OrganizationAdminOut(ORM, OrganizationIn):
+class OrganizationIn2(OrganizationIn):
+    # Readiness checklist, one tick per item (services/partners.py READINESS). Missing = not ticked.
+    readiness: dict[str, bool] = {}
+
+    @field_validator("readiness")
+    @classmethod
+    def _keys(cls, v):
+        unknown = set(v) - set(partners.READINESS)
+        if unknown:
+            raise ValueError("Unknown readiness item: " + ", ".join(sorted(unknown)))
+        return v
+
+
+class OrganizationAdminOut(BaseModel):
     id: int
+    name: str
+    type: str
+    contact_details: str | None
+    active: bool
+    readiness: dict[str, bool]
+    ready: bool
+    ready_since: datetime | None
+
+
+def _org_out(o: Organization) -> OrganizationAdminOut:
+    return OrganizationAdminOut(id=o.id, name=o.name, type=o.type, contact_details=o.contact_details, active=o.active,
+                                readiness={k: bool((o.readiness or {}).get(k)) for k in partners.READINESS},
+                                ready=partners.is_ready(o), ready_since=aware(o.ready_since))
+
+
+@router.get("/organizations/readiness-items")
+def readiness_items(_: User = Depends(CONFIG)):
+    return partners.READINESS
 
 
 @router.get("/organizations", response_model=list[OrganizationAdminOut])
 def list_orgs(db: Session = Depends(get_db), _: User = Depends(CONFIG)):
-    return db.scalars(select(Organization).order_by(Organization.name)).all()
+    return [_org_out(o) for o in db.scalars(select(Organization).order_by(Organization.name)).all()]
 
 
 @router.post("/organizations", response_model=OrganizationAdminOut)
-def create_org(body: OrganizationIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
-    o = Organization(**body.model_dump())
+def create_org(body: OrganizationIn2, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    o = Organization(**body.model_dump(exclude={"readiness"}), readiness={})
+    partners.set_readiness(o, body.readiness)  # a new partner starts "not ready" unless every item is ticked
     _add(db, o, "organization")
     audit(db, user, "organization_created", "organization", o.id, body.name)
     _commit(db, "organization")
-    return o
+    return _org_out(o)
 
 
 @router.patch("/organizations/{org_id}", response_model=OrganizationAdminOut)
-def update_org(org_id: int, body: OrganizationIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+def update_org(org_id: int, body: OrganizationIn2, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
     o = db.get(Organization, org_id) or _404("Organization")
-    audit(db, user, "organization_updated", "organization", o.id, _changes(o, body.model_dump()))
+    detail = _changes(o, body.model_dump(exclude={"readiness"}))
+    before = partners.is_ready(o)
+    old = dict(o.readiness or {})
+    partners.set_readiness(o, body.readiness)
+    ticked = [k for k in partners.READINESS if o.readiness.get(k) and not old.get(k)]
+    unticked = [k for k in partners.READINESS if old.get(k) and not o.readiness.get(k)]
+    if ticked or unticked:
+        detail = "; ".join(x for x in (detail if detail != "no change" else "",
+                                        f"ticked {', '.join(ticked)}" if ticked else "",
+                                        f"unticked {', '.join(unticked)}" if unticked else "") if x)
+    if before != partners.is_ready(o):
+        detail += "; now READY" if partners.is_ready(o) else "; now NOT READY"
+    audit(db, user, "organization_updated", "organization", o.id, detail)
     _commit(db, "organization")
-    return o
+    return _org_out(o)
+
+
+# ---------------------------------------------------------------- partner contacts
+class ContactIn(BaseModel):
+    organization_id: int
+    role: str
+    name: str = Field(min_length=2, max_length=200)
+    phone: str | None = Field(default=None, max_length=30)
+    email: str | None = Field(default=None, max_length=200)
+    active: bool = True
+
+    @field_validator("role")
+    @classmethod
+    def _role(cls, v):
+        if v not in partners.CONTACT_ROLES:
+            raise ValueError("role must be one of: " + ", ".join(partners.CONTACT_ROLES))
+        return v
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v):
+        return _alert_phone(v)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v):
+        v = (v or "").strip()
+        if v and ("@" not in v or " " in v or "." not in v.split("@")[-1]):
+            raise ValueError("Enter a valid email address")
+        return v or None
+
+
+class ContactOut(ORM, ContactIn):
+    id: int
+
+
+def _check_contact(db: Session, body: ContactIn):
+    if not db.get(Organization, body.organization_id):
+        raise HTTPException(400, "Unknown organization")
+    if not body.phone and not body.email:
+        raise HTTPException(400, "Give a phone number or an email address, so the contact can be reached")
+
+
+@router.get("/partner-contacts", response_model=list[ContactOut])
+def list_contacts(db: Session = Depends(get_db), _: User = Depends(CONFIG)):
+    return db.scalars(select(PartnerContact).order_by(PartnerContact.organization_id, PartnerContact.id)).all()
+
+
+@router.post("/partner-contacts", response_model=ContactOut)
+def create_contact(body: ContactIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    _check_contact(db, body)
+    c = PartnerContact(**body.model_dump())
+    _add(db, c, "contact")
+    audit(db, user, "partner_contact_created", "partner_contact", c.id, f"{body.role}: {body.name}")
+    _commit(db, "contact")
+    return c
+
+
+@router.patch("/partner-contacts/{contact_id}", response_model=ContactOut)
+def update_contact(contact_id: int, body: ContactIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    c = db.get(PartnerContact, contact_id) or _404("Contact")
+    _check_contact(db, body)
+    audit(db, user, "partner_contact_updated", "partner_contact", c.id, _changes(c, body.model_dump()))
+    _commit(db, "contact")
+    return c
+
+
+@router.delete("/partner-contacts/{contact_id}", status_code=204)
+def delete_contact(contact_id: int, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    c = db.get(PartnerContact, contact_id) or _404("Contact")
+    audit(db, user, "partner_contact_deleted", "partner_contact", c.id, f"{c.role}: {c.name}")
+    db.delete(c)
+    db.commit()
+
+
+# ---------------------------------------------------------------- routing directory
+class RouteIn(BaseModel):
+    category_id: int
+    zone_id: int | None = None  # empty = every zone
+    asset_class: str | None = Field(default=None, max_length=100)
+    organization_id: int
+    effective_from: date
+    approval_reference: str | None = Field(default=None, max_length=300)
+    notes: str | None = Field(default=None, max_length=2000)
+    active: bool = True
+
+    @field_validator("asset_class", "approval_reference", "notes")
+    @classmethod
+    def _blank(cls, v):
+        return (v or "").strip() or None
+
+
+class RouteOut(ORM, RouteIn):
+    id: int
+
+
+def _check_route(db: Session, body: RouteIn):
+    if not db.get(Category, body.category_id):
+        raise HTTPException(400, "Unknown category")
+    if body.zone_id is not None and not db.get(Zone, body.zone_id):
+        raise HTTPException(400, "Unknown zone")
+    if not db.get(Organization, body.organization_id):
+        raise HTTPException(400, "Unknown organization")
+
+
+@router.get("/routes", response_model=list[RouteOut])
+def list_routes(db: Session = Depends(get_db), _: User = Depends(CONFIG)):
+    return db.scalars(select(RouteRule).order_by(RouteRule.category_id, RouteRule.zone_id, RouteRule.id)).all()
+
+
+@router.post("/routes", response_model=RouteOut)
+def create_route(body: RouteIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    _check_route(db, body)
+    r = RouteRule(**body.model_dump())
+    _add(db, r, "route")
+    audit(db, user, "route_created", "route_rule", r.id, body.model_dump_json())
+    _commit(db, "route")
+    return r
+
+
+@router.patch("/routes/{route_id}", response_model=RouteOut)
+def update_route(route_id: int, body: RouteIn, db: Session = Depends(get_db), user: User = Depends(CONFIG)):
+    """Tickets already assigned keep the copy of the rule they were routed by."""
+    r = db.get(RouteRule, route_id) or _404("Route")
+    _check_route(db, body)
+    audit(db, user, "route_updated", "route_rule", r.id, _changes(r, body.model_dump()))
+    _commit(db, "route")
+    return r
 
 
 # ---------------------------------------------------------------- SLA policies
@@ -208,6 +382,8 @@ class SLAIn(BaseModel):
     duration_hours: int = Field(ge=1, le=24 * 90)
     remind_before_hours: int = Field(default=12, ge=0, le=24 * 30)
     oversight_after_overdue_hours: int | None = Field(default=48, ge=0, le=24 * 90)
+    accept_within_hours: int | None = Field(default=48, ge=1, le=24 * 30)  # empty = no accept clock
+    first_action_within_hours: int | None = Field(default=None, ge=1, le=24 * 90)  # empty = no first-action clock
 
     @field_validator("organization_type")
     @classmethod
@@ -226,13 +402,17 @@ class SLAOut(BaseModel):
     duration_hours: int
     remind_before_hours: int
     oversight_after_overdue_hours: int | None
+    accept_within_hours: int | None
+    first_action_within_hours: int | None
 
 
 def _sla_out(p: SLAPolicy) -> SLAOut:
     r = p.escalation_rules or {}
     return SLAOut(id=p.id, category_id=p.category_id, organization_type=p.organization_type,
                   duration_hours=p.duration_hours, remind_before_hours=r.get("remind_before_hours", 12),
-                  oversight_after_overdue_hours=r.get("oversight_after_overdue_hours"))
+                  oversight_after_overdue_hours=r.get("oversight_after_overdue_hours"),
+                  accept_within_hours=r.get("accept_within_hours", 48),
+                  first_action_within_hours=r.get("first_action_within_hours"))
 
 
 def _apply_sla(db: Session, p: SLAPolicy, body: SLAIn, exclude_id: int | None = None) -> None:
@@ -247,7 +427,9 @@ def _apply_sla(db: Session, p: SLAPolicy, body: SLAIn, exclude_id: int | None = 
     p.organization_type = body.organization_type
     p.duration_hours = body.duration_hours
     p.escalation_rules = {"remind_before_hours": body.remind_before_hours,
-                          "oversight_after_overdue_hours": body.oversight_after_overdue_hours}
+                          "oversight_after_overdue_hours": body.oversight_after_overdue_hours,
+                          "accept_within_hours": body.accept_within_hours,
+                          "first_action_within_hours": body.first_action_within_hours}
 
 
 @router.get("/sla-policies", response_model=list[SLAOut])

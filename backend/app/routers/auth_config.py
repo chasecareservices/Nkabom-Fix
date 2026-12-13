@@ -44,7 +44,10 @@ def zones(db: Session = Depends(get_db)):
 
 @router.get("/config/organizations", response_model=list[OrganizationOut], tags=["config"])
 def organizations(db: Session = Depends(get_db), _: User = Depends(require_roles(*STAFF))):
-    return db.scalars(select(Organization).where(Organization.active.is_(True)).order_by(Organization.name)).all()
+    from ..services.partners import is_ready
+
+    orgs = db.scalars(select(Organization).where(Organization.active.is_(True)).order_by(Organization.name)).all()
+    return [OrganizationOut(id=o.id, name=o.name, type=o.type, active=o.active, ready=is_ready(o)) for o in orgs]
 
 
 @router.get("/config/staff", response_model=list[StaffMemberOut], tags=["config"])

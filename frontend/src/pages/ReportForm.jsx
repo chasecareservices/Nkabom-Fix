@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Camera, Check, CheckCircle2, ClipboardPen, Copy, LocateFixed, Lock, MapPin, Plus, Search, Send, UserRoundCheck, X,
+  AlertTriangle, Camera, Check, CheckCircle2, ClipboardPen, Copy, LocateFixed, Lock, MapPin, Plus, Search, Send, UserRoundCheck, X,
 } from 'lucide-react'
 import { api, submitReport } from '../api.js'
 import { CategoryIcon } from '../components/ui.jsx'
@@ -151,6 +151,12 @@ export default function ReportForm({ mode }) {
             ))}
           </div>
         </fieldset>
+
+        <p className="notice gold small" role="note">
+          <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+          <span><strong>Danger to life right now?</strong> Nkabom Fix is not an emergency service. Call 112 (Ghana) or your local
+            emergency number, then report it here.</span>
+        </p>
 
         <fieldset>
           <legend><span className="step-num">2</span> Where is it?</legend>

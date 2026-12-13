@@ -18,7 +18,7 @@ def _hours(a: datetime, b: datetime) -> float:
 def summary(db: Session, *, zone_id: int | None = None, category_id: int | None = None,
             organization_id: int | None = None, date_from: datetime | None = None,
             date_to: datetime | None = None) -> dict:
-    q = select(Ticket)
+    q = select(Ticket).where(Ticket.is_test.is_(False))  # trial runs with partners are not pilot results
     if zone_id:
         q = q.where(Ticket.zone_id == zone_id)
     if category_id:

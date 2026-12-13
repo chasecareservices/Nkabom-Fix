@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, downloadFile } from '../api.js'
 import { STATUS_LABELS } from '../labels.js'
-import { Download, Filter, Inbox, ShieldCheck, Smile, Timer } from 'lucide-react'
+import { Building, Download, Filter, Inbox, ShieldCheck, Smile, Timer } from 'lucide-react'
 import { Loading, PageHead } from '../components/ui.jsx'
 
 const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`)
@@ -112,6 +112,56 @@ export default function Dashboard() {
           </ul>
         </div>
       </div>
+      <PartnerReview />
     </section>
+  )
+}
+
+/** Monthly partner review: one row per partner, measured on the stages it controls. */
+function PartnerReview() {
+  const [days, setDays] = useState(30)
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => { api(`/metrics/partners?days=${days}`).then(setData).catch((e) => setError(e.message)) }, [days])
+  const reasons = (obj) => Object.entries(obj || {}).map(([k, v]) => `${k} (${v})`).join(', ') || '—'
+  return (
+    <div className="card" style={{ marginTop: '1rem' }}>
+      <div className="row space">
+        <h2><Building size={19} color="var(--green-600)" /> Partner review</h2>
+        <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period" style={{ width: 'auto', flex: '0 0 auto', maxWidth: 220 }}>
+          <option value={30}>Last 30 days</option><option value={90}>Last 90 days</option><option value={365}>Last 12 months</option>
+        </select>
+      </div>
+      <p className="small muted">For joint problem-solving with each partner, not a league table: more reports can mean more need
+        or better access. Rates show once a partner has at least {data?.min_sample ?? 5} tickets in the period. Test tickets are left out.</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      {data && !data.partners.length && <p className="muted">No partner has had tickets in this period.</p>}
+      {data?.partners.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Partner</th><th>Tickets</th><th>Accepted on time</th><th>First action on time</th><th>Verified fixed</th>
+                <th>Repaired by target</th><th>Median to fixed</th><th>Slowest 10%</th><th>Overdue now</th><th>Reopened</th>
+                <th>Rating</th><th>Decline reasons</th><th>Hold reasons</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.partners.map((r) => (
+                <tr key={r.organization_id}>
+                  <td style={{ minWidth: 170 }}>{r.organization}{!r.ready && <span className="badge">not ready</span>}</td>
+                  <td>{r.tickets}{r.small_sample && <span className="small muted"> (too few for rates)</span>}</td>
+                  <td>{pct(r.accepted_on_time)}</td><td>{pct(r.first_action_on_time)}</td><td>{pct(r.verified_closed)}</td>
+                  <td>{pct(r.repaired_on_time)}</td><td>{hrs(r.median_hours_to_verified_close)}</td>
+                  <td>{hrs(r.p90_hours_to_verified_close)}</td><td>{r.overdue_now}</td><td>{pct(r.reopened)}</td>
+                  <td>{r.average_rating ?? '—'}</td>
+                  <td className="small">{reasons(r.decline_reasons)}</td><td className="small">{reasons(r.hold_reasons)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   )
 }

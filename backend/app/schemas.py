@@ -50,6 +50,7 @@ class OrganizationOut(ORM):
     name: str
     type: str
     active: bool
+    ready: bool = True  # passed the partner readiness checklist
 
 
 class StaffMemberOut(ORM):
@@ -121,6 +122,8 @@ class EventOut(ORM):
     internal: bool
     actor_name: str | None
     created_at: datetime
+    reason_code: str | None = None
+    reason_label: str | None = None
 
 
 class AttachmentOut(ORM):
@@ -155,6 +158,9 @@ class TicketSummary(ORM):
     confirmations: int
     created_at: datetime
     updated_at: datetime
+    partner_reference: str | None = None
+    is_test: bool = False
+    stage_alerts: list[str] = []  # partner stages missed: accept, first_action, hold
 
 
 class TicketDetail(TicketSummary):
@@ -169,6 +175,17 @@ class TicketDetail(TicketSummary):
     reports: list[ReportOut]
     attachments: list[AttachmentOut]
     allowed_transitions: list[str]
+    # Partners v2
+    accept_due_at: datetime | None = None
+    accepted_at: datetime | None = None
+    first_action_due_at: datetime | None = None
+    first_action_at: datetime | None = None
+    hold_reason: str | None = None
+    hold_reason_label: str | None = None
+    next_update_at: datetime | None = None
+    asset_class: str | None = None
+    route_snapshot: dict | None = None
+    reason_options: dict[str, dict[str, str]] = {}  # to_status -> {reason code: label}
     microfix: "MicroFixOut | None" = None
     feedback: list["FeedbackOut"] = []
 
@@ -176,6 +193,12 @@ class TicketDetail(TicketSummary):
 class TransitionIn(BaseModel):
     to_status: str
     note: str | None = Field(default=None, max_length=2000)
+    reason_code: str | None = Field(default=None, max_length=40)
+    next_update_at: datetime | None = None  # when putting a ticket on hold
+
+
+class PartnerReferenceIn(BaseModel):
+    partner_reference: str | None = Field(default=None, max_length=100)
 
 
 class ReferPrivateIn(BaseModel):
@@ -189,6 +212,8 @@ class AssignIn(BaseModel):
     resolution_track: str = Field(pattern="^(A|B)$")
     sla_hours: int | None = Field(default=None, ge=1, le=24 * 90)
     note: str | None = Field(default=None, max_length=2000)
+    asset_class: str | None = Field(default=None, max_length=100)
+    test_assignment: bool = False  # allowed for a partner that has not finished its readiness checklist
 
 
 class NoteIn(BaseModel):

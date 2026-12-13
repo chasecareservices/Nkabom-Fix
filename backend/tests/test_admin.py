@@ -33,7 +33,7 @@ def test_zone_and_category_config_drive_intake(client):
     t = client.get("/api/tickets", headers=coord).json()[0]
     r = client.post(f"/api/tickets/{t['id']}/assign", headers=coord,
                     json={"organization_id": works["id"], "resolution_track": "A"})
-    assert "SLA 240h" in client.get(f"/api/tickets/{t['id']}/history", headers=coord).json()[-1]["note"]
+    assert "repair target 240h" in client.get(f"/api/tickets/{t['id']}/history", headers=coord).json()[-1]["note"]
 
     # Deactivated categories disappear from intake
     client.patch(f"/api/admin/categories/{cat['id']}", headers=coord, json={**body_of(cat), "active": False})

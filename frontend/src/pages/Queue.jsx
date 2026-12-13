@@ -98,6 +98,8 @@ export default function Queue() {
                   <td data-label="" className="nowrap">
                     <Link className="id-link" to={`/staff/tickets/${t.id}`}>{t.public_tracking_id}</Link>
                     {t.possible_duplicate && <span className="badge warn" title="Possible duplicate"><Copy size={11} /> dup?</span>}
+                    {t.stage_alerts?.length > 0 && <span className="badge warn" title="The partner missed a stage clock">stage missed</span>}
+                    {t.is_test && <span className="badge" title="Test ticket for a partner that is not ready yet">test</span>}
                   </td>
                   <td data-label="">
                     <div className="cat-cell"><CategoryIcon code={t.category.code} chip small />

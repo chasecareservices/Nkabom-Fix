@@ -4,11 +4,12 @@ import { api } from '../../api.js'
 /**
  * Generic list + inline edit + add form for a config resource.
  *
- * fields: [{ key, label, type: 'text'|'number'|'checkbox'|'select'|'json'|'textarea'|'password',
- *            options?: [{value,label}], createOnly?, editOnly?, required?, placeholder?, help? }]
+ * fields: [{ key, label, type: 'text'|'number'|'checkbox'|'select'|'json'|'textarea'|'password'|'date',
+ *            options?: [{value,label}], createOnly?, editOnly?, listOnly?, required?, placeholder?, help? }]
  * toBody(form, isNew) builds the request body; defaults to copying field values.
+ * fromRow(row) turns a listed row into form values (e.g. to flatten a nested object).
  */
-export default function ConfigTable({ title, path, fields, empty, toBody, display, canDelete, intro }) {
+export default function ConfigTable({ title, path, fields, empty, toBody, fromRow, display, canDelete, intro, rowNote }) {
   const [rows, setRows] = useState([])
   const [editing, setEditing] = useState(null) // row id, or 'new'
   const [form, setForm] = useState({})
@@ -26,7 +27,7 @@ export default function ConfigTable({ title, path, fields, empty, toBody, displa
       setForm({ ...empty })
     } else {
       setEditing(row.id)
-      const f = { ...row }
+      const f = fromRow ? fromRow(row) : { ...row }
       for (const fld of fields) if (fld.type === 'json') f[fld.key] = row[fld.key] ? JSON.stringify(row[fld.key], null, 2) : ''
       setForm(f)
     }
@@ -35,11 +36,12 @@ export default function ConfigTable({ title, path, fields, empty, toBody, displa
   const build = (isNew) => {
     const body = {}
     for (const fld of fields) {
-      if ((fld.createOnly && !isNew) || (fld.editOnly && isNew)) continue
+      if ((fld.createOnly && !isNew) || (fld.editOnly && isNew) || fld.listOnly) continue
       let v = form[fld.key]
       if (fld.type === 'number') v = v === '' || v == null ? null : Number(v)
       if (fld.type === 'select' && fld.numeric) v = v === '' || v == null ? null : Number(v)
       if (fld.type === 'select' && !fld.numeric && v === '') v = null
+      if (fld.type === 'date' && !v) v = null
       if (fld.type === 'checkbox') v = Boolean(v)
       if (fld.type === 'password' && !v) continue
       if (fld.type === 'json') {
@@ -96,12 +98,12 @@ export default function ConfigTable({ title, path, fields, empty, toBody, displa
       <h3>{editing === 'new' ? `Add ${title.toLowerCase().replace(/s$/, '')}` : 'Edit'}</h3>
       <div className="form-grid">
         {fields.map((f) => {
-          if ((f.createOnly && editing !== 'new') || (f.editOnly && editing === 'new')) return null
+          if ((f.createOnly && editing !== 'new') || (f.editOnly && editing === 'new') || f.listOnly) return null
           const val = form[f.key] ?? ''
           const set = (v) => setForm({ ...form, [f.key]: v })
           const wide = f.type === 'json' || f.type === 'textarea'
           return (
-            <label key={f.key} className={wide ? 'wide' : f.type === 'checkbox' ? 'inline' : ''}>
+            <label key={f.key} className={wide || f.wideRow ? 'wide' : f.type === 'checkbox' ? 'inline' : ''}>
               {f.type === 'checkbox' && <input type="checkbox" checked={Boolean(val)} onChange={(e) => set(e.target.checked)} />}
               {f.label}
               {f.type === 'select' && (
@@ -111,7 +113,7 @@ export default function ConfigTable({ title, path, fields, empty, toBody, displa
                   {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               )}
-              {['text', 'number', 'password'].includes(f.type) && (
+              {['text', 'number', 'password', 'date'].includes(f.type) && (
                 <input type={f.type} value={val} onChange={(e) => set(e.target.value)} required={f.required}
                   placeholder={f.placeholder} autoComplete={f.type === 'password' ? 'new-password' : undefined} />
               )}
@@ -142,6 +144,7 @@ export default function ConfigTable({ title, path, fields, empty, toBody, displa
       {flash && <p className="notice" role="status">{flash}</p>}
       {error && editing === null && <p className="error" role="alert">{error}</p>}
       {editing !== null && editor}
+      {rowNote}
       <div className="table-wrap">
         <table>
           <thead><tr>{visible.map((f) => <th key={f.key}>{f.label}</th>)}<th><span className="sr-only">Actions</span></th></tr></thead>

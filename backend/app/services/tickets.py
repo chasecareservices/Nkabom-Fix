@@ -27,6 +27,7 @@ from ..models import (
 )
 from ..security import encrypt_contact, reporter_reference
 from . import notifications as notify
+from . import partners
 from . import translation
 from .triage import Candidate, aware, duplicate_candidates, find_zone, public_location, refresh_priority, zone_area
 
@@ -47,9 +48,10 @@ def bad(msg: str, code: int = 400):
 
 def add_event(db: Session, ticket: Ticket, event_type: str, actor: User | None = None, *,
               from_status: str | None = None, to_status: str | None = None, note: str | None = None,
-              internal: bool = True) -> TicketEvent:
+              internal: bool = True, reason_code: str | None = None) -> TicketEvent:
     ev = TicketEvent(ticket_id=ticket.id, actor_id=actor.id if actor else None, event_type=event_type,
-                     from_status=from_status, to_status=to_status, note=note, internal=internal)
+                     from_status=from_status, to_status=to_status, note=note, internal=internal,
+                     reason_code=reason_code)
     db.add(ev)
     return ev
 
@@ -239,7 +241,8 @@ def allowed_transitions(user: User, ticket: Ticket) -> list[str]:
     return out
 
 
-def transition(db: Session, ticket: Ticket, to_status: str, actor: User, note: str | None) -> Ticket:
+def transition(db: Session, ticket: Ticket, to_status: str, actor: User, note: str | None,
+               reason_code: str | None = None, next_update_at: datetime | None = None) -> Ticket:
     try:
         to = S(to_status)
     except ValueError:
@@ -254,6 +257,14 @@ def transition(db: Session, ticket: Ticket, to_status: str, actor: User, note: s
         bad("This ticket is not assigned to your organization", 403)
     if to in NOTE_REQUIRED and not (note and note.strip()):
         bad("A note explaining this change is required")
+    reasons = partners.reasons_for(to, frm)
+    if reasons is not None:
+        if reason_code not in reasons:
+            bad("Choose a reason: " + ", ".join(reasons))
+    else:
+        reason_code = None
+    if next_update_at is not None and to != S.waiting_info:
+        bad("A next-update date only applies when putting a ticket on hold")
     if to == S.resolved_pending_verification:
         if not any(a.kind == "evidence" for a in ticket.attachments):
             bad("Upload at least one evidence photo or document before marking resolved")
@@ -265,8 +276,21 @@ def transition(db: Session, ticket: Ticket, to_status: str, actor: User, note: s
         ticket.assigned_organization_id = None
         ticket.assigned_user_id = None
         ticket.sla_due_at = None
+        ticket.accept_due_at = ticket.first_action_due_at = None
     if to == S.accepted and ticket.first_response_at is None:
         ticket.first_response_at = utcnow()
+    if to == S.accepted and ticket.accepted_at is None:
+        ticket.accepted_at = utcnow()
+    if to in (S.in_progress, S.waiting_info) and ticket.first_action_at is None and ticket.assigned_organization_id:
+        ticket.first_action_at = utcnow()
+    if to == S.waiting_info:
+        due = aware(next_update_at) if next_update_at else partners.default_hold_until()
+        if due <= utcnow():
+            bad("The next-update date must be in the future")
+        ticket.hold_reason, ticket.next_update_at = reason_code, due
+        ticket.stage_alerts = [a for a in (ticket.stage_alerts or []) if a != "hold"]
+    elif frm == S.waiting_info:
+        ticket.hold_reason = ticket.next_update_at = None
     if to == S.reopened:
         ticket.reopen_count += 1
         ticket.closed_at = None
@@ -274,10 +298,11 @@ def transition(db: Session, ticket: Ticket, to_status: str, actor: User, note: s
         ticket.closed_at = utcnow()
 
     ticket.status = to
-    add_event(db, ticket, event_type, actor, from_status=frm, to_status=to, note=note)
+    add_event(db, ticket, event_type, actor, from_status=frm, to_status=to, note=note, reason_code=reason_code)
     template = RESIDENT_TEMPLATES.get(to)
     if template:
-        notify.notify_residents(db, ticket, template, note=note or "")
+        reason = partners.HOLD_REASONS.get(reason_code or "", "") if to == S.waiting_info else ""
+        notify.notify_residents(db, ticket, template, note=note or "", reason=reason.lower() or "details to follow")
     db.commit()
     db.refresh(ticket)
     return ticket
@@ -309,7 +334,7 @@ def refer_private(db: Session, ticket: Ticket, actor: User, note: str, skill: st
     ticket.status = S.rejected
     ticket.closed_at = utcnow()
     add_event(db, ticket, "referred_private", actor, from_status=frm, to_status=S.rejected,
-              note=f"Private property: {note}")
+              note=f"Private property: {note}", reason_code="private_property")
     notify.notify_residents(db, ticket, "ticket_private", note=note, hire_link=hire_link)
     db.commit()
     db.refresh(ticket)
@@ -318,6 +343,7 @@ def refer_private(db: Session, ticket: Ticket, actor: User, note: str, skill: st
 
 # ---------------------------------------------------------------- assignment & SLA
 ASSIGNABLE_FROM = {S.new, S.needs_review, S.reopened, S.waiting_info, S.assigned}
+DEFAULT_ACCEPT_HOURS = 48  # accept or decline within 2 days unless the SLA policy says otherwise
 
 
 def sla_policy_for(db: Session, category_id: int, org_type: str) -> SLAPolicy | None:
@@ -328,12 +354,21 @@ def sla_policy_for(db: Session, category_id: int, org_type: str) -> SLAPolicy | 
 
 
 def assign(db: Session, ticket: Ticket, *, organization_id: int, user_id: int | None, track: str,
-           actor: User, note: str | None, sla_hours: int | None = None) -> Ticket:
+           actor: User, note: str | None, sla_hours: int | None = None, asset_class: str | None = None,
+           test_assignment: bool = False) -> Ticket:
     if ticket.status not in ASSIGNABLE_FROM:
         bad(f"A ticket in '{ticket.status}' cannot be assigned", 409)
     org = db.get(Organization, organization_id)
     if not org or not org.active:
         bad("Unknown or inactive organization")
+    if not partners.is_ready(org) and not test_assignment:
+        bad(f"{org.name} has not finished the partner readiness checklist. "
+            "Tick every item in Settings → Organizations, or send it a test ticket.", 409)
+    asset_class = (asset_class or "").strip() or None
+    rule = partners.suggest_route(db, ticket, asset_class)
+    followed = rule is None or rule.organization_id == org.id
+    if not followed and not (note and note.strip()):
+        bad("The routing directory sends this to a different organization. Add a note saying why.")
     try:
         track = Track(track).value
     except ValueError:
@@ -345,11 +380,14 @@ def assign(db: Session, ticket: Ticket, *, organization_id: int, user_id: int | 
         if not u or u.organization_id != org.id:
             bad("That person is not a member of the selected organization")
 
+    policy = sla_policy_for(db, ticket.category_id, org.type)
     if sla_hours is None:
-        policy = sla_policy_for(db, ticket.category_id, org.type)
         if not policy:
             bad("No SLA policy is configured for this category; set one or give sla_hours")
         sla_hours = policy.duration_hours
+    rules = (policy.escalation_rules if policy else {}) or {}
+    accept_hours = rules.get("accept_within_hours", DEFAULT_ACCEPT_HOURS)
+    first_action_hours = rules.get("first_action_within_hours")
 
     frm = ticket.status
     now = utcnow()
@@ -357,6 +395,15 @@ def assign(db: Session, ticket: Ticket, *, organization_id: int, user_id: int | 
     ticket.assigned_user_id = user_id
     ticket.resolution_track = track
     ticket.sla_due_at = now + timedelta(hours=sla_hours)
+    ticket.accept_due_at = now + timedelta(hours=accept_hours) if accept_hours else None
+    ticket.first_action_due_at = now + timedelta(hours=first_action_hours) if first_action_hours else None
+    ticket.first_action_at = None
+    ticket.accepted_at = None
+    ticket.stage_alerts = []
+    ticket.hold_reason = ticket.next_update_at = None
+    ticket.asset_class = asset_class
+    ticket.route_snapshot = partners.route_snapshot(rule, org, followed)
+    ticket.is_test = bool(test_assignment) and not partners.is_ready(org)
     ticket.escalation_level = 0
     ticket.reminder_sent = False
     ticket.possible_duplicate = False
@@ -364,7 +411,12 @@ def assign(db: Session, ticket: Ticket, *, organization_id: int, user_id: int | 
     db.flush()
     db.refresh(ticket)
     add_event(db, ticket, "assigned", actor, from_status=frm, to_status=S.assigned,
-              note=f"Assigned to {org.name} (Track {track}, SLA {sla_hours}h)" + (f". {note}" if note else ""))
+              note=f"Assigned to {org.name} (Track {track}, repair target {sla_hours}h"
+              + (f", accept within {accept_hours}h" if accept_hours else "")
+              + (f", first action within {first_action_hours}h" if first_action_hours else "") + ")"
+              + (". TEST TICKET: partner not ready yet" if ticket.is_test else "")
+              + ("" if followed else ". Not the organization in the routing directory")
+              + (f". {note}" if note else ""))
     notify.notify_residents(db, ticket, "ticket_assigned")
     notify.notify_staff(db, ticket, "responder_assigned", "responder", notify.responders_for(db, ticket))
     db.commit()
@@ -459,7 +511,7 @@ def merge(db: Session, source: Ticket, target: Ticket, actor: User, note: str | 
     source.status = S.rejected
     source.merged_into_id = target.id
     source.closed_at = utcnow()
-    add_event(db, source, "merged", actor, from_status=frm, to_status=S.rejected,
+    add_event(db, source, "merged", actor, from_status=frm, to_status=S.rejected, reason_code="duplicate",
               note=f"Merged into {target.public_tracking_id}" + (f". {note}" if note else ""))
     db.flush()
     db.refresh(target)
@@ -481,6 +533,7 @@ def run_escalations(db: Session, now: datetime | None = None) -> dict:
     working = [S.assigned, S.accepted, S.in_progress, S.waiting_info]
     tickets = db.scalars(select(Ticket).where(Ticket.status.in_([s.value for s in working]),
                                               Ticket.sla_due_at.is_not(None))).all()
+    counts.update(stage_alerts(db, now))
     for t in tickets:
         due = aware(t.sla_due_at)
         policy = sla_policy_for(db, t.category_id, t.assigned_organization.type if t.assigned_organization else "")
@@ -497,13 +550,17 @@ def run_escalations(db: Session, now: datetime | None = None) -> dict:
             notify.notify_staff(db, t, "sla_overdue_responder", "responder", notify.responders_for(db, t))
             notify.notify_staff(db, t, "sla_overdue_coordinator", "coordinator",
                                 notify.users_with_role(db, Role.coordinator))
+            partners.notify_contacts(db, t, "partner_escalation", partners.contacts(
+                db, t.assigned_organization_id, "escalation"))
             t.escalation_level = 1
-            add_event(db, t, "escalated", note="Overdue: escalated to coordinator")
+            add_event(db, t, "escalated", note="Overdue: escalated to coordinator and partner escalation contact")
             counts["coordinator_escalations"] += 1
         if (oversight_after is not None and t.escalation_level < 2
                 and now >= due + timedelta(hours=oversight_after)):
             notify.notify_staff(db, t, "sla_overdue_oversight", "oversight",
                                 notify.users_with_role(db, Role.oversight))
+            partners.notify_contacts(db, t, "partner_escalation_owner", partners.contacts(
+                db, t.assigned_organization_id, "service_owner"))
             t.escalation_level = 2
             add_event(db, t, "escalated", note=f"Overdue by {oversight_after}h+: escalated to oversight")
             counts["oversight_escalations"] += 1
@@ -512,3 +569,54 @@ def run_escalations(db: Session, now: datetime | None = None) -> dict:
     counts["hire_auto_confirmed"] = auto_confirm(db, now)
     db.commit()
     return counts
+
+
+def stage_alerts(db: Session, now: datetime) -> dict:
+    """Alert the coordinator (and the partner's escalation contact) once per missed stage:
+    not accepted in time, no first action in time, a hold past its next-update date."""
+    counts = {"accept_alerts": 0, "first_action_alerts": 0, "hold_alerts": 0}
+    rows = db.scalars(select(Ticket).where(Ticket.status.in_([S.assigned.value, S.accepted.value,
+                                                              S.waiting_info.value]))).all()
+    coordinators = notify.users_with_role(db, Role.coordinator)
+    for t in rows:
+        sent = list(t.stage_alerts or [])
+        escalation = partners.contacts(db, t.assigned_organization_id, "escalation")
+        if (t.status == S.assigned and t.accept_due_at and "accept" not in sent
+                and now >= aware(t.accept_due_at)):
+            notify.notify_staff(db, t, "stage_accept_overdue", "coordinator", coordinators)
+            partners.notify_contacts(db, t, "stage_accept_overdue", escalation)
+            sent.append("accept")
+            add_event(db, t, "stage_missed", note="Not accepted or declined in time")
+            counts["accept_alerts"] += 1
+        if (t.status in (S.assigned, S.accepted) and t.first_action_due_at and t.first_action_at is None
+                and "first_action" not in sent and now >= aware(t.first_action_due_at)):
+            notify.notify_staff(db, t, "stage_first_action_overdue", "coordinator", coordinators)
+            partners.notify_contacts(db, t, "stage_first_action_overdue", escalation)
+            sent.append("first_action")
+            add_event(db, t, "stage_missed", note="No first action in time")
+            counts["first_action_alerts"] += 1
+        if (t.status == S.waiting_info and t.next_update_at and "hold" not in sent
+                and now >= aware(t.next_update_at)):
+            notify.notify_staff(db, t, "hold_update_due", "coordinator", coordinators,
+                                reason=partners.HOLD_REASONS.get(t.hold_reason or "", "on hold"))
+            sent.append("hold")
+            add_event(db, t, "stage_missed", note="On hold past its next-update date")
+            counts["hold_alerts"] += 1
+        if sent != list(t.stage_alerts or []):
+            t.stage_alerts = sent
+    return counts
+
+
+def set_partner_reference(db: Session, ticket: Ticket, actor: User, reference: str | None) -> Ticket:
+    if not can_act_on(actor, ticket) or actor.role not in (C, R, ADM):
+        bad("Only the coordinator or the assigned team can set the partner reference", 403)
+    reference = (reference or "").strip()[:100] or None
+    if reference == ticket.partner_reference:
+        return ticket
+    old = ticket.partner_reference
+    ticket.partner_reference = reference
+    add_event(db, ticket, "partner_reference", actor,
+              note=f"Partner reference: {old or '—'} → {reference or '—'}")
+    db.commit()
+    db.refresh(ticket)
+    return ticket
