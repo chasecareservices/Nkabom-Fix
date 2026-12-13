@@ -472,5 +472,8 @@ def run_escalations(db: Session, now: datetime | None = None) -> dict:
             t.escalation_level = 2
             add_event(db, t, "escalated", note=f"Overdue by {oversight_after}h+: escalated to oversight")
             counts["oversight_escalations"] += 1
+    from .hire import auto_confirm  # paid jobs left unconfirmed by the customer
+
+    counts["hire_auto_confirmed"] = auto_confirm(db, now)
     db.commit()
     return counts

@@ -37,6 +37,7 @@ export const ROLE_HOME = {
   responder: '/staff/queue?mine=1',
   steward: '/staff/steward',
   oversight: '/staff/dashboard',
+  fixer: '/fixer/jobs',
 }
 
 export const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—')
@@ -48,3 +49,15 @@ export function dueText(iso) {
   const span = h >= 48 ? `${Math.round(h / 24)} days` : `${h} h`
   return ms >= 0 ? `due in ${span}` : `${span} overdue`
 }
+
+export const JOB_STATUS = {
+  open: ['Getting prices', 'new'],
+  assigned: ['Fixer chosen', 'assigned'],
+  in_progress: ['Being worked on', 'in_progress'],
+  done: ['Waiting for customer OK', 'resolved_pending_verification'],
+  completed: ['Completed', 'closed'],
+  disputed: ['Problem reported', 'disputed'],
+  cancelled: ['Cancelled', 'rejected'],
+}
+
+export const cedis = (n) => (n == null ? '—' : `GH₵${Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 })}`)

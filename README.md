@@ -8,7 +8,8 @@ Report → classify → merge duplicates → assign owner → set deadline → a
 ```
 
 Project context lives in [`docs/`](docs/). The build plan and open decisions are in
-[`docs/BUILD_PLAN.md`](docs/BUILD_PLAN.md).
+[`docs/BUILD_PLAN.md`](docs/BUILD_PLAN.md). The paid **Hire a fixer** lane (residents pay approved local
+tradespeople for private jobs) is described in [`docs/HIRE_A_FIXER.md`](docs/HIRE_A_FIXER.md).
 
 ## Repository layout
 

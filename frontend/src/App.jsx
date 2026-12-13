@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import {
-  BarChart3, ClipboardPen, Globe2, Home as HomeIcon, ListChecks, LogOut, Menu, MessageCircle, MessagesSquare,
-  Search, Settings, ShieldCheck, X,
+  BarChart3, Briefcase, ClipboardPen, Globe2, HandCoins, Home as HomeIcon, ListChecks, LogOut, Menu, MessageCircle,
+  MessagesSquare, Search, Settings, ShieldCheck, UserRound, X,
 } from 'lucide-react'
 import { useAuth } from './auth.jsx'
 import Logo from './components/Logo.jsx'
@@ -16,19 +16,30 @@ import Outbox from './pages/Outbox.jsx'
 import PublicIssues from './pages/PublicIssues.jsx'
 import Queue from './pages/Queue.jsx'
 import ReportForm from './pages/ReportForm.jsx'
+import FixerJob from './pages/hire/FixerJob.jsx'
+import FixerJobs from './pages/hire/FixerJobs.jsx'
+import FixerJoin from './pages/hire/FixerJoin.jsx'
+import FixerProfile from './pages/hire/FixerProfile.jsx'
+import HireAdmin from './pages/hire/HireAdmin.jsx'
+import HireJob from './pages/hire/HireJob.jsx'
+import HirePost from './pages/hire/HirePost.jsx'
 import TicketDetail from './pages/TicketDetail.jsx'
 import Track from './pages/Track.jsx'
 import TranslateMenu from './TranslateMenu.jsx'
 
 const ROLE_NAMES = {
   admin: 'Administrator', coordinator: 'Coordinator', steward: 'Steward', responder: 'Fixer',
-  verifier: 'Verifier', oversight: 'Oversight',
+  verifier: 'Verifier', oversight: 'Oversight', fixer: 'Independent fixer',
 }
 
-function Protected({ roles, children }) {
+const homeFor = (user) => (user?.role === 'fixer' ? '/fixer/jobs' : '/staff/queue')
+
+function Protected({ roles, fixer = false, children }) {
   const { user, loading, hasRole } = useAuth()
   if (loading) return <Loading />
   if (!user) return <Navigate to="/login" replace />
+  // Fixer accounts only have the paid-jobs area; staff pages are not theirs (and vice versa).
+  if (fixer !== (user.role === 'fixer')) return <Navigate to={homeFor(user)} replace />
   if (roles && !hasRole(...roles)) return <p className="error">Your role cannot open this page.</p>
   return children
 }
@@ -42,6 +53,7 @@ function useCloseOnNavigate(setOpen) {
 const PUBLIC_LINKS = [
   ['/report', 'Report a problem', ClipboardPen],
   ['/track', 'Track a report', Search],
+  ['/hire', 'Hire a fixer', HandCoins],
   ['/public', 'Neighbourhood status', Globe2],
   ['/chat', 'WhatsApp demo', MessageCircle],
 ]
@@ -58,9 +70,9 @@ function PublicShell({ children }) {
         <div className="inner">
           <NavLink to="/" aria-label="Nkabom Fix home" style={{ textDecoration: 'none' }}><Logo /></NavLink>
           <nav className="site-nav" aria-label="Main">
-            {PUBLIC_LINKS.slice(1).map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
+            {PUBLIC_LINKS.slice(1, 4).map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
             <TranslateMenu />
-            <NavLink to={user ? '/staff/queue' : '/login'}>{user ? 'Staff workspace' : 'Staff sign in'}</NavLink>
+            <NavLink to={user ? homeFor(user) : '/login'}>{user ? (user.role === 'fixer' ? 'My jobs' : 'Staff workspace') : 'Sign in'}</NavLink>
             <NavLink to="/report" className="button primary small">Report a problem</NavLink>
           </nav>
           <button className="menu-toggle ghost icon" aria-expanded={open} aria-controls="mobile-nav"
@@ -72,7 +84,7 @@ function PublicShell({ children }) {
           <nav id="mobile-nav" className="mobile-nav" aria-label="Main">
             <NavLink to="/" end><HomeIcon size={19} />Home</NavLink>
             {PUBLIC_LINKS.map(([to, label, Icon]) => <NavLink key={to} to={to}><Icon size={19} />{label}</NavLink>)}
-            <NavLink to={user ? '/staff/queue' : '/login'}><ShieldCheck size={19} />{user ? 'Staff workspace' : 'Staff sign in'}</NavLink>
+            <NavLink to={user ? homeFor(user) : '/login'}><ShieldCheck size={19} />{user ? (user.role === 'fixer' ? 'My jobs' : 'Staff workspace') : 'Sign in'}</NavLink>
             <div style={{ padding: '0.5rem 0.75rem' }}><TranslateMenu /></div>
           </nav>
         )}
@@ -84,8 +96,10 @@ function PublicShell({ children }) {
           <nav aria-label="Footer">
             <NavLink to="/report">Report</NavLink>
             <NavLink to="/track">Track</NavLink>
+            <NavLink to="/hire">Hire a fixer</NavLink>
+            <NavLink to="/fixers/join">Become a fixer</NavLink>
             <NavLink to="/public">Status</NavLink>
-            <NavLink to="/login">Staff</NavLink>
+            <NavLink to="/login">Sign in</NavLink>
           </nav>
           <span>No app needed · Web, WhatsApp or a local steward</span>
         </div>
@@ -95,11 +109,23 @@ function PublicShell({ children }) {
 }
 
 function StaffNav() {
-  const { hasRole } = useAuth()
+  const { user, hasRole } = useAuth()
+  if (user?.role === 'fixer') {
+    return (
+      <nav className="side-nav" aria-label="Fixer">
+        <div className="side-label">Paid jobs</div>
+        <NavLink to="/fixer/jobs" end><Briefcase size={19} />Jobs</NavLink>
+        <NavLink to="/fixer/profile"><UserRound size={19} />My profile</NavLink>
+        <div className="side-label">Public site</div>
+        <NavLink to="/" end><HomeIcon size={19} />Home</NavLink>
+      </nav>
+    )
+  }
   const links = [
     hasRole('coordinator', 'responder', 'verifier', 'oversight', 'steward') && ['/staff/queue', 'Tickets', ListChecks],
     hasRole('steward', 'coordinator') && ['/staff/steward', 'Report for a resident', ClipboardPen],
     hasRole('coordinator', 'oversight') && ['/staff/dashboard', 'Dashboard', BarChart3],
+    hasRole('coordinator') && ['/staff/hire', 'Fixers & paid jobs', HandCoins],
     hasRole('coordinator') && ['/staff/outbox', 'Messages', MessagesSquare],
     hasRole('coordinator') && ['/staff/admin', 'Settings', Settings],
   ].filter(Boolean)
@@ -127,13 +153,14 @@ function UserCard() {
 }
 
 function StaffShell({ children }) {
+  const { user } = useAuth()
   const [open, setOpen] = useState(false)
   useCloseOnNavigate(setOpen)
   return (
     <div className="staff-shell">
       <a href="#main" className="skip-link">Skip to content</a>
       <aside className="sidebar">
-        <NavLink to="/staff/queue" style={{ textDecoration: 'none' }}><Logo light /></NavLink>
+        <NavLink to={homeFor(user)} style={{ textDecoration: 'none' }}><Logo light /></NavLink>
         <StaffNav />
         <UserCard />
       </aside>
@@ -152,7 +179,7 @@ function StaffShell({ children }) {
 
 export default function App() {
   const { pathname } = useLocation()
-  const staff = pathname.startsWith('/staff')
+  const staff = pathname.startsWith('/staff') || pathname.startsWith('/fixer/')
   const Shell = staff ? StaffShell : PublicShell
   return (
     <Shell>
@@ -164,6 +191,13 @@ export default function App() {
         <Route path="/public" element={<PublicIssues />} />
         <Route path="/chat" element={<Chat />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/hire" element={<HirePost />} />
+        <Route path="/hire/job/:code" element={<HireJob />} />
+        <Route path="/fixers/join" element={<FixerJoin />} />
+        <Route path="/fixer/jobs" element={<Protected fixer><FixerJobs /></Protected>} />
+        <Route path="/fixer/jobs/:id" element={<Protected fixer><FixerJob /></Protected>} />
+        <Route path="/fixer/profile" element={<Protected fixer><FixerProfile /></Protected>} />
+        <Route path="/staff/hire" element={<Protected roles={['coordinator']}><HireAdmin /></Protected>} />
         <Route path="/staff" element={<Navigate to="/staff/queue" replace />} />
         <Route path="/staff/steward" element={<Protected roles={['steward', 'coordinator']}><ReportForm mode="steward" /></Protected>} />
         <Route path="/staff/queue" element={<Protected><Queue /></Protected>} />

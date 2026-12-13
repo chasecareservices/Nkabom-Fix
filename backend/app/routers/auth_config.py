@@ -6,15 +6,22 @@ from ..db import get_db
 from ..models import Category, Organization, User, Zone
 from ..ratelimit import public_rate_limit
 from ..schemas import CategoryOut, LoginIn, OrganizationOut, StaffMemberOut, TokenOut, UserOut, ZoneOut
-from ..security import STAFF, create_token, current_user, require_roles, verify_password
+from ..security import STAFF, create_token, current_user, normalize_phone, require_roles, verify_password
 
 router = APIRouter()
 
 
 @router.post("/auth/login", response_model=TokenOut, dependencies=[Depends(public_rate_limit)], tags=["auth"])
 def login(body: LoginIn, db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.phone_or_email == body.username.strip().lower()))
-    if not user or not verify_password(body.password, user.password_hash) or user.status != "active":
+    username = body.username.strip().lower()
+    if "@" not in username and sum(ch.isdigit() for ch in username) >= 9:
+        username = normalize_phone(username)  # "024 111 2222" signs in as 233241112222
+    user = db.scalar(select(User).where(User.phone_or_email == username))
+    if not user or not verify_password(body.password, user.password_hash):
+        raise HTTPException(401, "Incorrect username or password")
+    if user.status == "pending":  # fixer sign-ups wait for a coordinator
+        raise HTTPException(403, "Your account is waiting for approval. We will message you when it is ready.")
+    if user.status != "active":
         raise HTTPException(401, "Incorrect username or password")
     return TokenOut(token=create_token(user), user=UserOut.model_validate(user))
 
