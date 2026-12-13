@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nkabom Fix flyers</title>
+<!-- One page renders every flyer. Pick one with ?f=<id>&size=<a4|square|story>; build.mjs renders them all.
+     Open it in a browser with no query to see every flyer on one long page. -->
+<link rel="stylesheet" href="assets/brand.css">
+<style>
+  body { background: #d9ddd9; margin: 0; }
+  .gallery { display: flex; flex-wrap: wrap; gap: 32px; padding: 32px; align-items: flex-start; }
+  .gallery .sheet { box-shadow: 0 10px 40px rgba(0,0,0,.18); }
+
+  /* ------------------------------------------------------------ A4 print (794 x 1123 CSS px) */
+  .a4 { width: 794px; height: 1123px; display: flex; flex-direction: column; }
+  .a4 .band { padding: 30px 48px 40px; border-radius: 0 0 36px 36px; }
+  .a4 .band h1 { font-size: 48px; max-width: 660px; margin: 16px 0 12px; }
+  .a4 .band .lead { font-size: 17px; max-width: 400px; }
+  .a4 .hero-photo { position: absolute; right: 44px; bottom: -84px; width: 270px; transform: rotate(2.5deg); }
+  .a4 .hero-photo img { height: 150px; }
+  .a4 .body > :first-child h2 { max-width: 400px; }
+  .a4 .body { padding: 0 48px; flex: 1; display: flex; flex-direction: column; gap: 22px; }
+  .a4 .body > :first-child { margin-top: 90px; }
+  .a4 .body { gap: 14px; }
+  .a4 h2 { font-size: 19px; margin: 0 0 10px; }
+  .a4 .foot { margin: auto 48px 0; padding: 14px 0 16px; }
+
+  /* ------------------------------------------------------------ social (square 1080, story 1080 x 1920) */
+  .social { width: 1080px; display: flex; flex-direction: column; }
+  .social.square { height: 1080px; }
+  .social.story { height: 1920px; }
+  .social .band { flex: 1; padding: 72px 80px; display: flex; flex-direction: column; border-radius: 0; }
+  .social .band h1 { font-size: 92px; max-width: 12ch; margin: 36px 0 24px; }
+  .social.square .band h1 { font-size: 78px; margin: 26px 0 18px; }
+  .social .lead { font-size: 34px; max-width: 30ch; }
+  .social.square .lead { font-size: 28px; }
+  .social .ticks { font-size: 32px; gap: 18px; margin-top: 28px; }
+  .social.square .ticks { font-size: 26px; gap: 12px; margin-top: 16px; }
+  .social .photo-big { margin: 44px 0 8px; border-radius: 28px; overflow: hidden; border: 6px solid rgba(255,255,255,.12); }
+  .social .photo-big img { display: block; width: 100%; height: 560px; object-fit: cover; }
+  .social .cta { margin-top: auto; display: flex; align-items: center; gap: 36px; }
+  .social .cta .qr { width: 220px; padding: 18px; }
+  .social.square .cta .qr { display: none; }
+  .social .cta .pill { font-size: 40px; padding: 22px 36px; }
+  .social.square .cta .pill { font-size: 34px; padding: 18px 30px; }
+  .social .cta .url { font-size: 30px; margin-top: 14px; }
+  .social.square .square-photo { position: absolute; right: -50px; bottom: 120px; width: 420px; transform: rotate(4deg); }
+  .social.square .square-photo img { height: 290px; }
+  .social.square .lead, .social.square .ticks { max-width: 580px; }
+  .social.square .ticks { font-size: 24px; }
+  .social .logo-row .wordmark { font-size: 40px; }
+  .social .logo-row svg { width: 76px; height: 76px; }
+  .social .logo-row small { font-size: 22px; }
+  .social .eyebrow { font-size: 26px; }
+  .social .stripe { height: 22px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="assets/icons.js"></script>
+<script src="assets/brand.js"></script>
+<script>
+const C = window.CONFIG || { siteUrl: 'https://nkabom-fix.vercel.app', whatsappNumber: '' }
+const host = C.siteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')
+const { icon, logo, stripe, foot } = BRAND
+
+const IMG = '../frontend/public/images/'
+const CATS = [['Droplets', 'blue', 'Water leaks & burst pipes'], ['Trash2', 'clay', 'Overflowing waste'], ['Waves', '', 'Blocked drains'],
+  ['Lightbulb', 'gold', 'Streetlights out'], ['Building2', '', 'Clinic & school repairs']]
+const SKILLS = [['Wrench', 'blue', 'Plumbing'], ['Zap', 'gold', 'Electrical'], ['BrickWall', 'clay', 'Masonry & drains'], ['Hammer', '', 'Carpentry'],
+  ['House', '', 'Roofing'], ['PaintRoller', 'clay', 'Painting'], ['Flame', 'clay', 'Welding'], ['Plug', 'blue', 'Appliances'],
+  ['Snowflake', 'blue', 'AC & fridges'], ['SunMedium', 'gold', 'Solar & inverters'], ['Toilet', 'clay', 'Septic tanks'], ['Droplets', 'blue', 'Boreholes & pumps']]
+
+const chip = ([ic, tone, label]) => `<div class="chiprow"><span class="ichip ${tone}">${icon(ic)}</span><span>${label}</span></div>`
+const card = ([ic, tone, title, text]) => `<div class="card"><span class="ichip ${tone}">${icon(ic)}</span><h3>${title}</h3><p>${text}</p></div>`
+const steps = (list) => `<ol class="steps">${list.map(([t, d], i) => `<li><span class="num">${i + 1}</span><h3>${t}</h3><p>${d}</p></li>`).join('')}</ol>`
+const ticks = (list) => `<ul class="ticks">${list.map((t) => `<li>${icon('CheckCircle2')}<span>${t}</span></li>`).join('')}</ul>`
+
+/* Every flyer: id, the page its QR opens, and the words. The A4 and social layouts share the words. */
+const FLYERS = {
+  report: {
+    qr: 'report', path: '/report', tone: 'green',
+    eyebrow: ['Wrench', 'Free for every resident'],
+    h1: 'See a problem? <em>Report it.</em> We’ll see it fixed.',
+    lead: 'Broken pipes, overflowing waste, blocked drains, dark streetlights. Every report gets an owner, a deadline and a real check.',
+    photo: ['pipe-before-after.webp', 'Reported, repaired, checked'],
+    social: ['No app needed: web, WhatsApp or a steward', 'You get a tracking number straight away', 'A different person checks the fix'],
+    cta: 'Report a problem',
+    a4: () => `
+      <section><h2>What you can report</h2><div class="chips five">${CATS.map(chip).join('')}</div></section>
+      <section><h2>Three ways to report. No app needed.</h2><div class="cards three">${[
+        ['Smartphone', '', 'On the web', 'A short form on any phone. Say where it is and add a photo.'],
+        ['MessageCircle', 'gold', 'On WhatsApp', C.whatsappNumber ? `Say hi to <b>${C.whatsappNumber}</b> and answer a simple menu.` : 'Say hi to our number and answer a simple menu.'],
+        ['UserRoundCheck', 'clay', 'Through a steward', 'A trusted local steward reports it for you.'],
+      ].map(card).join('')}</div></section>
+      <section><h2>How a report becomes a fix</h2>${steps([
+        ['You report', 'You get a tracking number like NKF-ABCD2345.'],
+        ['Someone owns it', 'It goes to the right team, with a deadline.'],
+        ['It gets fixed', 'Late jobs are chased, up the chain if needed.'],
+        ['It’s checked', 'Someone else confirms the fix. You can rate it.'],
+      ])}</section>`,
+    footTitle: 'Scan to report a problem', footNote: 'Free. Your phone number is never shown publicly. Track your report any time.',
+  },
+  hire: {
+    qr: 'hire', path: '/hire', tone: 'green',
+    eyebrow: ['HandCoins', 'Hire a fixer'],
+    h1: 'Need a fixer at home? <em>Get prices</em> from checked fixers.',
+    lead: 'Leaking tap, faulty socket, roof leak, AC not cooling? Post the job for free, compare prices, and pay only when you’re happy.',
+    photo: ['plumber-and-electrician.webp', 'Plumbers, electricians and more'],
+    social: ['Every fixer is checked by a coordinator', 'You choose the price. Extras need your OK', 'Pay when the job is done'],
+    cta: 'Post a job',
+    a4: () => `
+      <section><h2>How it works</h2>${steps([
+        ['Post the job', 'Free. Say what’s wrong and add a photo.'],
+        ['Compare prices', 'Approved fixers nearby send you a price.'],
+        ['Choose a fixer', 'See their reviews, photos and past work.'],
+        ['Pay when happy', 'Confirm the job is done, then rate them.'],
+      ])}</section>
+      <section><h2>Why it’s safe</h2><div class="cards three">${[
+        ['BadgeCheck', '', 'Checked fixers', 'A coordinator checks every fixer’s ID and skills before they get jobs.'],
+        ['Banknote', 'gold', 'No surprises', 'You choose the price. Any extra cost needs your approval first.'],
+        ['Star', 'clay', 'Neighbour ratings', 'Every job is rated, so good fixers rise to the top.'],
+      ].map(card).join('')}</div></section>
+      <section><h2>Fixers for</h2><div class="chips four">${SKILLS.slice(0, 8).map(chip).join('')}</div></section>`,
+    footTitle: 'Scan to get prices', footNote: 'Your phone number is only shared with the fixer you choose.',
+  },
+  join: {
+    qr: 'join', path: '/fixers/join', tone: 'gold',
+    eyebrow: ['UserPlus', 'Fixers wanted'],
+    h1: 'Earn money <em>fixing things</em> in your neighbourhood.',
+    lead: 'Plumber, electrician, mason, carpenter, AC or solar technician? Get paid jobs from residents nearby, straight to your WhatsApp.',
+    photo: ['fixer-handshake.webp', 'Get jobs. Get paid. Get rated.'],
+    social: ['Jobs from your area on WhatsApp', 'You set your own price', 'Free to join'],
+    cta: 'Join as a fixer',
+    a4: () => `
+      <section><div class="cards four">${[
+        ['MessageCircle', '', 'Jobs on WhatsApp', 'New jobs that match your skills and area.'],
+        ['Banknote', 'gold', 'Your price', 'Send a price. The customer chooses.'],
+        ['Star', 'clay', 'Build your name', 'Good ratings bring more work.'],
+        ['HandCoins', 'blue', 'Free to join', 'No sign-up fee. The customer pays you.'],
+      ].map(card).join('')}</div></section>
+      <section><h2>How to join</h2>${steps([
+        ['Sign up', 'Your skills, your area, and your ID.'],
+        ['Get checked', 'A coordinator reviews and approves you.'],
+        ['Send prices', 'Price the jobs you can do safely and well.'],
+        ['Get paid', 'Finish the job, the customer pays and rates you.'],
+      ])}</section>
+      <section><h2>We need</h2><div class="chips four">${SKILLS.slice(0, 8).map(chip).join('')}</div></section>`,
+    footTitle: 'Scan to join', footNote: 'Bring a valid ID. Arrive when you said, and treat every home with respect.',
+  },
+}
+
+function band(f, cls = '') {
+  return `<header class="band ${f.tone} ${cls}"><div class="pattern"></div>
+    ${logo()}
+    <div class="eyebrow">${icon(f.eyebrow[0])} ${f.eyebrow[1]}</div>
+    <h1>${f.h1}</h1><p class="lead">${f.lead}</p>`
+}
+function photo(f, cls) {
+  return `<figure class="photo ${cls}"><img src="${IMG + f.photo[0]}" alt=""><figcaption>${f.photo[1]}</figcaption></figure>`
+}
+
+function a4(id) {
+  const f = FLYERS[id]
+  return `<div class="sheet a4" data-id="${id}-a4">
+    ${band(f)}${photo(f, 'hero-photo')}</header>
+    <main class="body">${f.a4()}</main>
+    ${foot(f, host)}
+    ${stripe()}
+  </div>`
+}
+
+function social(id, size) {
+  const f = FLYERS[id]
+  const big = size === 'story' ? `<div class="photo-big"><img src="${IMG + f.photo[0]}" alt=""></div>` : photo(f, 'square-photo')
+  return `<div class="sheet social ${size}" data-id="${id}-${size}">
+    ${band(f)}${ticks(f.social)}${big}
+      <div class="cta">
+        <img class="qr" src="assets/qr-${f.qr}.svg" alt="">
+        <div><span class="pill">${f.cta} ${icon('ArrowRight')}</span><div class="url">${host}${f.path === '/' ? '' : f.path}</div></div>
+      </div>
+    </header>
+    ${stripe()}
+  </div>`
+}
+
+const q = new URLSearchParams(location.search)
+const ids = q.get('f') ? [q.get('f')] : Object.keys(FLYERS)
+const sizes = q.get('size') ? [q.get('size')] : ['a4', 'square', 'story']
+const html = ids.flatMap((id) => sizes.map((s) => (s === 'a4' ? a4(id) : social(id, s)))).join('')
+document.getElementById('root').innerHTML = q.get('f') ? html : `<div class="gallery">${html}</div>`
+if (q.get('f')) document.body.style.background = 'none'
+</script>
+</body>
+</html>

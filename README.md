@@ -10,6 +10,7 @@ Report → classify → merge duplicates → assign owner → set deadline → a
 Project context lives in [`docs/`](docs/). The build plan and open decisions are in
 [`docs/BUILD_PLAN.md`](docs/BUILD_PLAN.md). The paid **Hire a fixer** lane (residents pay approved local
 tradespeople for private jobs) is described in [`docs/HIRE_A_FIXER.md`](docs/HIRE_A_FIXER.md).
+Flyers and a promo video for launching it are in [`marketing/`](marketing/).
 
 ## Repository layout
 
@@ -19,6 +20,7 @@ tradespeople for private jobs) is described in [`docs/HIRE_A_FIXER.md`](docs/HIR
 | `frontend/` | React (Vite) app: resident form, tracking, public status, messaging demo, staff console. |
 | `docs/` | Project brief, requirements, architecture, pilot operations plan, build plan, deployment guide. |
 | `scripts/` | Backup and restore. |
+| `marketing/` | Print flyers, social posts and the promo video, plus the pages they are built from. |
 
 ## Run it locally
 
