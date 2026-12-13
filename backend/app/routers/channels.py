@@ -9,7 +9,7 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..adapters import whatsapp
+from ..adapters import staff_commands, whatsapp
 from ..adapters.messaging import get_session, handle_message
 from ..config import settings
 from ..db import get_db
@@ -59,7 +59,14 @@ def _process_whatsapp(db: Session, payload: dict) -> int:
             db.rollback()
             continue
         try:
-            if msg.kind == "other" or not msg.text:
+            staff = (staff_commands.find_staff(db, msg.sender)
+                     if staff_commands.is_staff_message(msg.kind, msg.text) else None)
+            if staff:
+                session = get_session(db, "whatsapp", msg.sender)
+                session.last_inbound_at = utcnow()  # keeps the 24 h window open for their job alerts
+                db.commit()
+                reply = staff_commands.handle(db, staff, session, msg.kind, msg.text, msg.media_id)
+            elif msg.kind in ("other", "image") or not msg.text:
                 session = get_session(db, "whatsapp", msg.sender)
                 session.last_inbound_at = utcnow()
                 db.commit()

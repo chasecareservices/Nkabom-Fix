@@ -189,6 +189,8 @@ Meta re-sends webhook calls it thinks failed. Each message ID is processed only 
 - [ ] WhatsApp: hi → menu; full report with a location pin → tracking ID; `STATUS` works
 - [ ] A message in Twi → the ticket shows the English text plus the original; replies arrive in Twi
 - [ ] Assign the ticket → the fixer's WhatsApp gets the `staff_alert` message with a working link
+- [ ] From the fixer's phone: `ACCEPT <ID>`, `START <ID>`, then a photo captioned `DONE <ID>` → the job shows the photo and waits for verification
+- [ ] From a number that is not staff, `ACCEPT <ID>` → the normal resident menu, and the job does not change
 - [ ] Assign the ticket → the resident gets an update on WhatsApp (inside 24 h: plain text)
 - [ ] After 24 h with no resident message, close the ticket → the update arrives through the template
 - [ ] Messages page: no unexpected **failed** rows

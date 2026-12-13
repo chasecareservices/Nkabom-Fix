@@ -100,7 +100,14 @@ Test coordinates inside the placeholder zone: `5.5600, -0.2000`.
   Residents can ask to reopen a closed ticket from the tracking page or by replying `REOPEN <ID>`.
 - **Track B micro-fix**: budget cap, funding source, evidence requirements; cost over cap is refused;
   funds marked released only after verification.
-- **Notifications**: templated messages into an outbox with a mock provider (staff page: *Messages*).
+- **Notifications**: every message is kept in an outbox (staff page: *Messages*). Residents get updates on
+  WhatsApp when it is configured; fixers, coordinators and oversight get job alerts, reminders and escalations
+  on WhatsApp. Without WhatsApp settings, messages stay in the outbox (mock provider).
+- **Fixers reply on WhatsApp** instead of signing in: `JOBS`, `ACCEPT <ID>`, `DECLINE <ID> <reason>`,
+  `START <ID>`, `INFO <ID> <question>`, `DONE <ID>`. A photo with the job ID as caption is saved as evidence;
+  a photo captioned `DONE <ID>` also marks the job done. Only numbers set for active responders and coordinators
+  in *Settings → Users* can do this, and only on their own team's jobs; every change is recorded in the job
+  history as made by that person via WhatsApp. Other numbers get the normal resident menu.
 - **Dashboard**: pilot scorecard metrics, filters, anonymized CSV export.
 - **Map view** of the ticket queue (same filters): dots coloured by urgency (overdue, due soon, needs triage,
   in progress, awaiting verification, closed), sized by number of reports, with zone boundaries. Street

@@ -50,7 +50,8 @@ Choices made for the pilot (revisit as noted):
    replies go back in the resident's language. The website has a Translate menu.
 10. ~~Fixers told about new jobs; reminders and escalations sent~~ Done in sprint 6: staff alerts by WhatsApp
     (number set per user in Settings). The assign form pre-selects each category's usual fixer.
-    Next: fixers reply ACCEPT / DONE on WhatsApp instead of signing in.
+    ~~Next: fixers reply ACCEPT / DONE on WhatsApp instead of signing in.~~ Done in sprint 7: JOBS, ACCEPT,
+    DECLINE, START, INFO and DONE, with evidence photos sent on WhatsApp.
 9. Hosting on Vercel + Supabase. Done in sprint 5 (`docs/VERCEL_SUPABASE.md`); not yet run against the live services.
 5. ~~Audit log view~~ (done, admin only); data export in JSON.
 6. ~~Map view of tickets.~~ Done in sprint 4 (Leaflet + OpenStreetMap tiles). OpenStreetMap's public tile
