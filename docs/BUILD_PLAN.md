@@ -45,7 +45,8 @@ Choices made for the pilot (revisit as noted):
 2. ~~Admin screens to configure zones, categories, SLA policies, organizations, users and message templates.~~
    Done in sprint 2 (Settings page). `seed.py` now only provides demo starting data.
 3. ~~Real WhatsApp adapter (webhook → `handle_message`)~~ Done in sprint 5 (WhatsApp Cloud API). Still to do:
-   photos and voice notes over WhatsApp; USSD/SMS if needed.
+   ~~photos over WhatsApp~~ (done in sprint 7: up to 3 per report, and a caption can be the description);
+   voice notes; USSD/SMS if needed.
 4. ~~Multi-language messages~~ Done in sprint 5 with Google Cloud Translation: inbound text goes to English,
    replies go back in the resident's language. The website has a Translate menu.
 10. ~~Fixers told about new jobs; reminders and escalations sent~~ Done in sprint 6: staff alerts by WhatsApp

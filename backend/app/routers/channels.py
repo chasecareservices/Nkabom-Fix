@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..adapters import staff_commands, whatsapp
-from ..adapters.messaging import get_session, handle_message
+from ..adapters.messaging import get_session, handle_message, handle_photo
 from ..config import settings
 from ..db import get_db
 from ..models import ProcessedMessage, utcnow
@@ -20,7 +20,7 @@ from ..services.tickets import run_escalations
 log = logging.getLogger("nkabom.channels")
 router = APIRouter(tags=["channels"])
 
-UNSUPPORTED = ("Sorry, we can only read text and shared locations here. "
+UNSUPPORTED = ("Sorry, we can only read text, photos and shared locations here. "
                "Reply MENU to report a problem or STATUS <tracking ID> to check one.")
 
 
@@ -66,7 +66,9 @@ def _process_whatsapp(db: Session, payload: dict) -> int:
                 session.last_inbound_at = utcnow()  # keeps the 24 h window open for their job alerts
                 db.commit()
                 reply = staff_commands.handle(db, staff, session, msg.kind, msg.text, msg.media_id)
-            elif msg.kind in ("other", "image") or not msg.text:
+            elif msg.kind == "image":
+                reply = handle_photo(db, "whatsapp", msg.sender, msg.media_id or "", msg.text)
+            elif msg.kind == "other" or not msg.text:
                 session = get_session(db, "whatsapp", msg.sender)
                 session.last_inbound_at = utcnow()
                 db.commit()

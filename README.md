@@ -86,6 +86,8 @@ Test coordinates inside the placeholder zone: `5.5600, -0.2000`.
 
 - **Intake**: resident web form (photo, geolocation or landmark, optional contact with consent),
   steward proxy form, and a menu-driven mock messaging channel (WhatsApp/USSD/SMS simulation at `/chat`).
+  On real WhatsApp, residents can also send up to 3 photos with a report (a photo can start a report, and its
+  caption can be the description). Voice notes are not supported yet.
   All channels produce one normalized report, so real providers plug in without touching ticket logic.
 - **Tickets**: non-guessable tracking IDs (`NKF-XXXXXXXX`), the 10 required statuses, full event history,
   internal notes, attachments, role-checked status transitions.

@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import json
+import re
 
 import httpx
 import pytest
@@ -182,7 +183,7 @@ def test_only_the_assigned_team_and_known_numbers(client, wa):
 
     stranger = Phone(client, wa, "233200000777")  # not staff: normal resident conversation
     assert "Welcome to Nkabom Fix" in stranger.say(f"ACCEPT {tid}")
-    assert "only read text" in stranger.photo("good", f"DONE {tid}")
+    assert "Photo received" in stranger.photo("good", f"DONE {tid}")  # a resident photo, not a job update
     assert status(t["id"]) == "assigned"
 
     # A deactivated fixer can no longer act.
@@ -191,3 +192,29 @@ def test_only_the_assigned_team_and_known_numbers(client, wa):
         db.commit()
     assert "Welcome to Nkabom Fix" in Phone(client, wa, FIXER).say(f"ACCEPT {tid}")
     assert status(t["id"]) == "assigned"
+
+
+def test_resident_sends_photos_with_a_report(client, wa):
+    resident = Phone(client, wa, "233200000555")
+    # A photo first starts a report and shows the menu.
+    reply = resident.photo("good")
+    assert reply.startswith("Photo received.") and "Reply with a number" in reply
+    resident.say("1")  # water leak
+    assert "normal picture" in resident.photo("fake")  # not counted
+    assert "Photo received" in resident.photo("good")  # a second photo while asked for the location
+    resident.say("5.5601,-0.2001")
+    # A photo whose caption is the description moves straight on to the consent question.
+    reply = resident.photo("good", "Pipe burst next to the school gate")
+    assert "Photo received" in reply and "Reply 1 for YES" in reply
+    assert "already sent 3 photos" in resident.photo("good")
+    final = resident.say("1")
+    tid = re.search(r"NKF-[A-Z0-9]{8}", final).group(0)
+
+    with SessionLocal() as db:
+        ticket = db.scalar(select(Ticket).where(Ticket.public_tracking_id == tid))
+        assert ticket.reports[0].description == "Pipe burst next to the school gate"
+        photos = db.scalars(select(Attachment).where(Attachment.ticket_id == ticket.id)).all()
+        assert [a.kind for a in photos] == ["photo"] * 3 and all(a.uploaded_by is None for a in photos)
+    coord = login(client, "coordinator")
+    att = client.get(f"/api/tickets/{ticket.id}", headers=coord).json()["attachments"][0]
+    assert client.get(f"/api/tickets/{ticket.id}/attachments/{att['id']}", headers=coord).content == JPEG

@@ -187,6 +187,7 @@ Meta re-sends webhook calls it thinks failed. Each message ID is processed only 
 - [ ] Staff sign-in works; demo accounts do **not** exist
 - [ ] Web report with a photo → the photo appears on the ticket and the `evidence` bucket stays private (its URL without the key returns an error)
 - [ ] WhatsApp: hi → menu; full report with a location pin → tracking ID; `STATUS` works
+- [ ] WhatsApp: send a photo first, then finish the report → the photo appears on the ticket
 - [ ] A message in Twi → the ticket shows the English text plus the original; replies arrive in Twi
 - [ ] Assign the ticket → the fixer's WhatsApp gets the `staff_alert` message with a working link
 - [ ] From the fixer's phone: `ACCEPT <ID>`, `START <ID>`, then a photo captioned `DONE <ID>` → the job shows the photo and waits for verification
