@@ -6,7 +6,7 @@ import { SkillIcon, loadSkills } from './common.jsx'
 
 const EMPTY = {
   name: '', phone: '', password: '', skills: [], zone_ids: [], area_text: '', bio: '', momo_number: '',
-  momo_network: '', id_type: '', id_last4: '', agree_terms: false,
+  momo_network: '', id_type: '', id_last4: '', public_profile: true, agree_terms: false,
 }
 
 export default function FixerJoin() {
@@ -103,6 +103,9 @@ export default function FixerJoin() {
           )}
           <label>About your work <span className="optional">(optional)</span>
             <textarea rows={2} value={f.bio} onChange={set('bio')} maxLength={1000} placeholder="e.g. 10 years as a plumber, own tools, trained at Accra Technical" /></label>
+          <label className="inline"><input type="checkbox" checked={f.public_profile} onChange={set('public_profile')} />
+            Show my profile on the public <Link to="/fixers">Find a fixer</Link> page once I am approved (first name and last initial,
+            area, trades and reviews; never my phone number). You can change this later.</label>
         </fieldset>
 
         <fieldset>

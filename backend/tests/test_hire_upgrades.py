@@ -133,3 +133,35 @@ def test_gps_address_hidden_from_fixers_until_chosen(client):
     qid = client.get(f"/api/hire/jobs/{code}", headers=key).json()["quotes"][0]["id"]
     client.post(f"/api/hire/jobs/{code}/accept", headers=key, json={"quote_id": qid})
     assert client.get(f"/api/hire/fixer/jobs/{job['id']}", headers=kwame).json()["digital_address"] == "GA-183-8164"
+
+
+def test_public_fixer_directory(client):
+    from .test_hire import PASSWORD, fixer_login
+    coord = login(client, "coordinator")
+    # Kwame agrees to be listed; Yaw does not.
+    r = client.post("/api/hire/fixers/signup", json={
+        "name": "Kwame Asante Mensah", "phone": "0241112222", "password": PASSWORD, "skills": ["plumbing", "borehole"],
+        "area_text": "Labadi", "bio": "Plumber for 12 years.", "public_profile": True, "agree_terms": True})
+    assert r.status_code == 201, r.text
+    yaw = approved_fixer(client, coord, "0243334444", "Yaw Fixit")
+    assert client.get("/api/hire/fixers").json() == []  # not listed until approved
+
+    kwame_id = next(f["id"] for f in client.get("/api/hire/admin/fixers", headers=coord).json()
+                    if f["name"].startswith("Kwame"))
+    client.post(f"/api/hire/admin/fixers/{kwame_id}/review", json={"decision": "approved"}, headers=coord)
+    listed = client.get("/api/hire/fixers").json()
+    assert [f["name"] for f in listed] == ["Kwame M."]
+    card = listed[0]
+    assert card["area"] == "Labadi" and {s["code"] for s in card["skills"]} == {"plumbing", "borehole"}
+    assert "233241112222" not in str(card) and "phone" not in card  # never contact details
+    assert client.get("/api/hire/fixers?skill=solar").json() == []
+    assert client.get(f"/api/hire/fixers/{kwame_id}").json()["bio"] == "Plumber for 12 years."
+
+    # Yaw opts in from his profile; a paused fixer disappears.
+    me = client.get("/api/hire/fixer/me", headers=yaw).json()
+    r = client.put("/api/hire/fixer/me", headers=yaw, json={"skills": me["skills"], "public_profile": True})
+    assert r.status_code == 200 and r.json()["public_profile"]
+    assert len(client.get("/api/hire/fixers").json()) == 2
+    client.post(f"/api/hire/admin/fixers/{kwame_id}/review", json={"decision": "paused", "note": "x"}, headers=coord)
+    assert client.get(f"/api/hire/fixers/{kwame_id}").status_code == 404
+    assert fixer_login(client)  # still signs in, just not listed

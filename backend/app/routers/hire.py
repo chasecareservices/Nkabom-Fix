@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 
 from .. import storage
 from ..db import get_db
-from ..models import FixerProfile, JobStatus as J, Role, ServiceJob, ServiceJobPhoto, ServiceQuote, User, Zone
+from ..models import (FixerProfile, JobStatus as J, Role, ServiceJob, ServiceJobPhoto, ServiceQuote, ServiceReview,
+                      User, Zone)
 from ..ratelimit import public_rate_limit
 from ..security import (current_user, decrypt_contact, encrypt_contact, hash_password, mask_contact,
                         normalize_phone, require_roles)
@@ -65,6 +66,7 @@ class FixerSignupIn(BaseModel):
     momo_network: Literal["mtn", "telecel", "airteltigo"] | None = None
     id_type: Literal["ghana_card", "voter_id", "passport", "trade_cert"] | None = None
     id_last4: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{4}$")
+    public_profile: bool = False
     agree_terms: bool
 
     @field_validator("skills")
@@ -93,6 +95,7 @@ class FixerUpdateIn(BaseModel):
     alert_phone: str | None = Field(default=None, max_length=30)
     momo_number: str | None = Field(default=None, max_length=30)
     momo_network: Literal["mtn", "telecel", "airteltigo"] | None = None
+    public_profile: bool | None = None
 
     @field_validator("skills")
     @classmethod
@@ -328,6 +331,7 @@ def profile_view(db: Session, user: User, profile: FixerProfile) -> dict:
         if profile.momo_number_encrypted else None,
         "id_type": profile.id_type, "id_last4": profile.id_last4, "review_note": profile.review_note,
         "id_verified": bool(profile.id_verified), "references_checked": bool(profile.references_checked),
+        "public_profile": bool(profile.public_profile),
         "created_at": _iso(profile.created_at), **svc.fixer_stats(db, user.id),
     }
 
@@ -396,6 +400,54 @@ def skills():
             for k, v in svc.SKILLS.items()]
 
 
+def _public_name(name: str) -> str:
+    """'Kojo Mensah Boateng' -> 'Kojo B.': enough to recognise, not enough to look someone up."""
+    parts = name.split()
+    return parts[0] if len(parts) == 1 else f"{parts[0]} {parts[-1][0].upper()}."
+
+
+def _public_fixers(db: Session):
+    return (select(FixerProfile, User).join(User, User.id == FixerProfile.user_id)
+            .where(FixerProfile.approval_status == "approved", FixerProfile.public_profile.is_(True),
+                   User.status == "active", User.role == Role.fixer.value))
+
+
+def _public_card(db: Session, user: User, profile: FixerProfile, reviews: int) -> dict:
+    stats = svc.fixer_stats(db, user.id)
+    recent = db.scalars(select(ServiceReview).where(
+        ServiceReview.fixer_user_id == user.id, ServiceReview.direction == "customer_to_fixer",
+        ServiceReview.comment.is_not(None), ServiceReview.comment != "")
+        .order_by(ServiceReview.created_at.desc()).limit(reviews)).all() if reviews else []
+    return {
+        "id": user.id, "name": _public_name(user.name), "area": profile.area_text, "bio": profile.bio,
+        "skills": [{"code": c, "name": svc.SKILLS[c]} for c in (profile.skills or []) if c in svc.SKILLS],
+        "id_verified": bool(profile.id_verified), "references_checked": bool(profile.references_checked),
+        "jobs_completed": stats["jobs_completed"], "rating": stats["rating"], "ratings": stats["ratings"],
+        "member_since": profile.created_at.strftime("%B %Y") if profile.created_at else None,
+        "reviews": [{"rating": r.rating, "comment": r.comment, "month": r.created_at.strftime("%B %Y")}
+                    for r in recent],
+    }
+
+
+@router.get("/fixers")
+def public_fixers(skill: str | None = None, db: Session = Depends(get_db)):
+    """Approved fixers who chose to be listed. No phone numbers: residents hire through a posted job."""
+    rows = db.execute(_public_fixers(db)).all()
+    cards = [_public_card(db, u, p, 1) for p, u in rows if not skill or skill in (p.skills or [])]
+    # Most trusted first: checks done, then jobs completed, then rating
+    cards.sort(key=lambda c: (-(c["id_verified"] + c["references_checked"]), -c["jobs_completed"],
+                              -(c["rating"] or 0), c["name"]))
+    return cards
+
+
+@router.get("/fixers/{user_id}")
+def public_fixer(user_id: int, db: Session = Depends(get_db)):
+    row = db.execute(_public_fixers(db).where(User.id == user_id)).first()
+    if row is None:
+        raise HTTPException(404, "This fixer is not listed")
+    return _public_card(db, row[1], row[0], 10)
+
+
 @router.post("/fixers/signup", status_code=201, dependencies=[Depends(public_rate_limit)])
 def fixer_signup(body: FixerSignupIn, db: Session = Depends(get_db)):
     if db.scalar(select(User.id).where(User.phone_or_email == body.phone)):
@@ -408,7 +460,8 @@ def fixer_signup(body: FixerSignupIn, db: Session = Depends(get_db)):
     db.flush()
     db.add(FixerProfile(user_id=user.id, skills=body.skills, zone_ids=zones, area_text=body.area_text,
                         bio=body.bio, momo_number_encrypted=encrypt_contact(momo), momo_network=body.momo_network,
-                        id_type=body.id_type, id_last4=body.id_last4.upper() if body.id_last4 else None))
+                        id_type=body.id_type, id_last4=body.id_last4.upper() if body.id_last4 else None,
+                        public_profile=body.public_profile))
     audit(db, None, "fixer_signup", "user", user.id, f"{body.name} ({', '.join(body.skills)})")
     svc.tell_coordinators(db, "fixer_signup", name=user.name,
                           skills=", ".join(svc.SKILLS[s] for s in body.skills),
@@ -530,6 +583,8 @@ def update_profile(body: FixerUpdateIn, db: Session = Depends(get_db), user: Use
         profile.momo_number_encrypted = encrypt_contact(normalize_phone(body.momo_number))
     if body.momo_network:
         profile.momo_network = body.momo_network
+    if body.public_profile is not None:
+        profile.public_profile = body.public_profile
     db.commit()
     return profile_view(db, user, profile)
 

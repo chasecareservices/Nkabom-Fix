@@ -76,7 +76,7 @@ These need an answer from the project team; current placeholders are in brackets
 | Data retention period | Not enforced yet |
 | Who can access reporter contact information | Coordinators and admins, audit-logged |
 | Payments or recorded micro-fix budget only | Recorded budget only; no payments |
-| Real pilot zone boundary | Placeholder ~2 km rectangle — set it under Settings → Zones |
+| Real pilot zone boundary | Done: Greater Accra Region (Natural Earth boundary). Split into smaller zones under Settings → Zones if needed |
 | Real SLA hours per category/partner | Placeholders — set them under Settings → SLA policies |
 | Which categories are sensitive (hidden from public) | None marked yet — Settings → Categories |
 | Who may change configuration | Coordinators and admins; user accounts and the audit log are admin-only |

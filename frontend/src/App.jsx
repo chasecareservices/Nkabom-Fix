@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import {
   BarChart3, Briefcase, ClipboardPen, Globe2, HandCoins, Home as HomeIcon, ListChecks, LogOut, Menu, MessageCircle,
-  MessagesSquare, Search, Settings, ShieldCheck, UserRound, X,
+  MessagesSquare, Search, Settings, ShieldCheck, UserRound, Users, X,
 } from 'lucide-react'
 import { useAuth } from './auth.jsx'
 import Logo from './components/Logo.jsx'
@@ -13,7 +13,9 @@ import Login from './pages/Login.jsx'
 import Privacy from './pages/Privacy.jsx'
 import PublicIssues from './pages/PublicIssues.jsx'
 import ReportForm from './pages/ReportForm.jsx'
+import FindFixers from './pages/hire/FindFixers.jsx'
 import FixerJoin from './pages/hire/FixerJoin.jsx'
+import FixerPublic from './pages/hire/FixerPublic.jsx'
 import HireJob from './pages/hire/HireJob.jsx'
 import HirePost from './pages/hire/HirePost.jsx'
 import Track from './pages/Track.jsx'
@@ -58,6 +60,7 @@ const PUBLIC_LINKS = [
   ['/track', 'Track a report', Search],
   ['/hire', 'Hire a fixer', HandCoins],
   ['/public', 'Neighbourhood status', Globe2],
+  ['/fixers', 'Find a fixer', Users],  // menu only: the top bar shows items 1-3
   ['/chat', 'WhatsApp demo', MessageCircle],
 ]
 
@@ -100,6 +103,7 @@ function PublicShell({ children }) {
             <NavLink to="/report">Report</NavLink>
             <NavLink to="/track">Track</NavLink>
             <NavLink to="/hire">Hire a fixer</NavLink>
+            <NavLink to="/fixers" end>Find a fixer</NavLink>
             <NavLink to="/fixers/join">Become a fixer</NavLink>
             <NavLink to="/public">Status</NavLink>
             <NavLink to="/login">Sign in</NavLink>
@@ -194,6 +198,8 @@ const TITLES = [
   [/^\/hire\/job/, 'Your job'],
   [/^\/hire/, 'Hire a fixer'],
   [/^\/fixers\/join/, 'Become a fixer'],
+  [/^\/fixers\/\d+/, 'Fixer profile'],
+  [/^\/fixers/, 'Find a fixer'],
   [/^\/fixer\/jobs\/\d+/, 'Job'],
   [/^\/fixer\/jobs/, 'My jobs'],
   [/^\/fixer\/profile/, 'My profile'],
@@ -233,6 +239,8 @@ export default function App() {
         <Route path="/hire" element={<HirePost />} />
         <Route path="/hire/job/:code" element={<HireJob />} />
         <Route path="/fixers/join" element={<FixerJoin />} />
+        <Route path="/fixers" element={<FindFixers />} />
+        <Route path="/fixers/:id" element={<FixerPublic />} />
         <Route path="/fixer/jobs" element={<Protected fixer><FixerJobs /></Protected>} />
         <Route path="/fixer/jobs/:id" element={<Protected fixer><FixerJob /></Protected>} />
         <Route path="/fixer/profile" element={<Protected fixer><FixerProfile /></Protected>} />

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   BadgeCheck, Banknote, Camera, CheckCircle2, ClipboardCheck, HandCoins, Info, LocateFixed, Lock, MapPin, Search, Send,
-  ShieldCheck, Star, UserPlus, Wrench, X,
+  ShieldCheck, Star, UserPlus, Users, Wrench, X,
 } from 'lucide-react'
 import { api } from '../../api.js'
 import { SkillIcon, loadSkills } from './common.jsx'
@@ -20,6 +20,11 @@ export default function HirePost() {
   const [params] = useSearchParams()
   const fromTicket = /^[A-Z]{2,4}-[A-Z0-9]{4,10}$/i.test(params.get('from') || '') ? params.get('from').toUpperCase() : null
   const [skills, setSkills] = useState([])
+  const [fixerName, setFixerName] = useState('')
+  useEffect(() => {
+    const id = params.get('fixer')
+    if (id && /^\d+$/.test(id)) api(`/hire/fixers/${id}`).then((x) => setFixerName(x.name)).catch(() => {})
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [f, setF] = useState({ ...EMPTY, source_ticket: fromTicket })
   const [photo, setPhoto] = useState(null)
   const [error, setError] = useState('')
@@ -104,6 +109,7 @@ export default function HirePost() {
             <img className="hire-photo" src="/images/plumber-and-electrician.webp" width="960" height="640" decoding="async"
               alt="A plumber fixing pipes under a sink, and an electrician in a hard hat working on a meter box." />
             <div className="small" style={{ opacity: 0.85 }}>Are you a plumber, electrician, mason or carpenter?</div>
+            <Link to="/fixers" className="button"><Users size={18} /> Browse approved fixers</Link>
             <Link to="/fixers/join" className="button gold"><UserPlus size={18} /> Earn as a fixer</Link>
             <p className="small" style={{ opacity: 0.75, margin: 0 }}>Public problems like a burst street pipe or a dark
               streetlight are free to report: <Link to="/report" style={{ color: 'inherit' }}>report them here</Link>.</p>
@@ -112,6 +118,12 @@ export default function HirePost() {
       </section>
 
       <section className="narrow">
+        {fixerName && (
+          <div className="notice" role="status" style={{ marginBottom: '1rem' }}>
+            <Info size={16} style={{ verticalAlign: '-3px' }} /> {fixerName} and other approved fixers for this work will be told
+            about your job and can send prices. You choose who to hire.
+          </div>
+        )}
         {fromTicket && (
           <div className="notice" role="status" style={{ marginBottom: '1rem' }}>
             <Info size={16} style={{ verticalAlign: '-3px' }} /> Your report <strong translate="no">{fromTicket}</strong> is on

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { CheckCircle2, Save, UserRound } from 'lucide-react'
 import { api } from '../../api.js'
 import { Loading, PageHead } from '../../components/ui.jsx'
@@ -19,7 +20,7 @@ export default function FixerProfile() {
     api('/hire/fixer/me').then((m) => {
       setMe(m)
       setF({ skills: m.skills, zone_ids: m.zone_ids, area_text: m.area_text || '', bio: m.bio || '', alert_phone: m.alert_phone || '',
-        momo_number: '', momo_network: m.momo_network || '' })
+        momo_number: '', momo_network: m.momo_network || '', public_profile: !!m.public_profile })
     }).catch((e) => setError(e.message))
   }, [])
   if (!f) return error ? <p className="error" role="alert">{error}</p> : <Loading />
@@ -68,6 +69,11 @@ export default function FixerProfile() {
             </div>
           )}
           <label>About your work<textarea rows={2} value={f.bio} onChange={set('bio')} maxLength={1000} /></label>
+          <label className="inline"><input type="checkbox" checked={f.public_profile}
+            onChange={(e) => setF({ ...f, public_profile: e.target.checked })} />
+            Show my profile on the public Find a fixer page (first name and last initial, area, trades, ratings and reviews;
+            never your phone number)</label>
+          {f.public_profile && me.status === 'approved' && <Link className="small" to={`/fixers/${me.id}`}>See my public profile</Link>}
         </fieldset>
         <fieldset>
           <legend>Phone and payouts</legend>

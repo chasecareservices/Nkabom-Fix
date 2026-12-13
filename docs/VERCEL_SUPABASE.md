@@ -65,7 +65,7 @@ python -m app.create_admin --login admin@yourdomain --name "Pilot Admin"
 Every new user's password must be at least 12 characters.
 
 `--config-only` loads the starter organizations, categories and SLA policies. Next:
-- Replace the placeholder zone boundary in **Settings → Zones**.
+- The pilot zone is Greater Accra (set automatically). Adjust it in **Settings → Zones** if needed.
 - Add real staff in **Settings → Users**.
 
 ### Migrations after this

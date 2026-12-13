@@ -356,6 +356,8 @@ class FixerProfile(Base):
     # Trust badges, set by a coordinator after checking in person (the ID itself is never stored).
     id_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
     references_checked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
+    # Listed on the public "Find a fixer" page (first name, last initial, area, skills, ratings; never contact details).
+    public_profile: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
     # pending -> approved | rejected; approved <-> paused
     approval_status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))

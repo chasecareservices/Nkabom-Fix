@@ -33,6 +33,8 @@ If the customer neither confirms nor reports a problem, the job is completed aut
 | Trust badges | A coordinator ticks "Ghana Card seen in person" and "References checked" for approved fixers; customers see the badges next to prices. The ID number itself is never stored | Staff → Hire a fixer |
 | Private property referral | A coordinator can close a public report that is inside a home or compound; the resident is sent a Hire a fixer link with the trade already chosen | Staff report page |
 
+| Find a fixer | Public directory at `/fixers` and profiles at `/fixers/<id>`: first name and last initial, area, trades, badges, ratings and written reviews. Only approved fixers who opted in (sign-up checkbox, or My profile) are listed; never phone numbers. "Get prices" opens a job post for that trade | `/fixers` |
+
 Not built yet, on purpose: in-app mobile money. That needs a registered business, a Paystack or Hubtel
 account and Data Protection Commission registration first.
 
