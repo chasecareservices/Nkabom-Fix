@@ -158,7 +158,12 @@ You need a Meta Business account, an app with the **WhatsApp** product, and a ph
 - `STATUS <ID>` checks a report.
 - `RATE <ID> 1-5` rates a closed report. `REOPEN <ID>` reopens it.
 - `LANG ak` (or `ee`, `gaa`, `ha`, `dag`, `fr`, `en`) chooses the reply language.
-- Photos and voice notes get a polite "text or location only" reply for now. Photo intake over WhatsApp is a planned next step.
+- Send up to 3 **photos** with a report (a photo can be the first message; its caption can be the description).
+- `STOP` deletes their number from their reports and ends updates.
+- Voice notes and video get a polite "text, photos or location only" reply for now.
+
+**What fixers can do on WhatsApp** (numbers set in Settings → Users): `JOBS`, `ACCEPT <ID>`,
+`DECLINE <ID> <reason>`, `START <ID>`, `INFO <ID> <question>`, and a photo captioned `DONE <ID>` to finish a job.
 
 Meta re-sends webhook calls it thinks failed. Each message ID is processed only once.
 

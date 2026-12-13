@@ -75,7 +75,7 @@ class Settings:
     # Approved template for alerts to staff (fixers, coordinators, oversight), one body variable,
     # e.g. "Nkabom Fix job alert: {{1}}". Staff rarely message first, so most alerts use it.
     whatsapp_staff_template_name: str = os.getenv("WHATSAPP_STAFF_TEMPLATE_NAME", "staff_alert")
-    graph_api_version: str = os.getenv("GRAPH_API_VERSION", "v21.0")
+    graph_api_version: str = os.getenv("GRAPH_API_VERSION", "v25.0")
     # Used to turn local numbers (0244...) into international format (233244...).
     default_country_code: str = os.getenv("DEFAULT_COUNTRY_CODE", "233")
 
