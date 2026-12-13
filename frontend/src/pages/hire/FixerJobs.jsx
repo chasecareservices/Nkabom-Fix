@@ -51,14 +51,14 @@ export default function FixerJobs() {
           <div className="kpi"><Star size={18} className="kpi-icon" aria-hidden="true" /><div className="kpi-value">{me.rating ?? '—'}</div><div className="kpi-label">{me.ratings ? `Rating from ${me.ratings} customer${me.ratings === 1 ? '' : 's'}` : 'No ratings yet'}</div></div>
         </div>
       )}
-      {me?.status === 'paused' && <p className="error">Your account is paused{me.review_note ? `: ${me.review_note}` : ''}. Contact the coordinator.</p>}
+      {me?.status === 'paused' && <p className="error" role="alert">Your account is paused{me.review_note ? `: ${me.review_note}` : ''}. Contact the coordinator.</p>}
       {me && me.skills.length === 0 && <p className="notice gold">Add your skills in <Link to="/fixer/profile">My profile</Link> to start seeing jobs.</p>}
       <div className="segmented" role="tablist" style={{ marginBottom: '1rem' }}>
         {[['open', 'New jobs near me'], ['mine', 'My jobs and prices']].map(([v, l]) => (
           <button key={v} role="tab" aria-selected={tab === v} className={tab === v ? 'on' : ''} onClick={() => setParams({ tab: v })}>{l}</button>
         ))}
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {jobs === null ? <Loading /> : jobs.length === 0 ? (
         <div className="card"><Empty icon={Search} title={tab === 'open' ? 'No new jobs right now' : 'Nothing here yet'}>
           {tab === 'open' ? 'We message you on WhatsApp when a job matching your skills is posted.' : 'Jobs you send a price on appear here.'}

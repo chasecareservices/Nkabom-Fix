@@ -81,7 +81,7 @@ export default function Queue() {
           {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {loading ? <Loading /> : view === 'map' ? (
         <Suspense fallback={<Loading text="Loading map…" />}><TicketMap tickets={rows} /></Suspense>
       ) : (

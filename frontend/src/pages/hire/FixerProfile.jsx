@@ -22,7 +22,7 @@ export default function FixerProfile() {
         momo_number: '', momo_network: m.momo_network || '' })
     }).catch((e) => setError(e.message))
   }, [])
-  if (!f) return error ? <p className="error">{error}</p> : <Loading />
+  if (!f) return error ? <p className="error" role="alert">{error}</p> : <Loading />
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const toggle = (k, v) => setF({ ...f, [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] })
 
@@ -84,7 +84,7 @@ export default function FixerProfile() {
           </div>
         </fieldset>
         {error && <p className="error" role="alert">{error}</p>}
-        {msg && <p className="notice">{msg}</p>}
+        {msg && <p className="notice" role="status">{msg}</p>}
         <button className="primary" disabled={busy || !f.skills.length}><Save size={17} /> Save</button>
       </form>
     </section>

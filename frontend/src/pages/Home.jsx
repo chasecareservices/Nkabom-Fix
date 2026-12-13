@@ -98,12 +98,19 @@ export default function Home() {
             <li key={title}><span className="n">STEP {i + 1}</span><h3>{title}</h3><p>{text}</p></li>
           ))}
         </ol>
+        <figure className="photo-figure">
+          <img src="/images/pipe-before-after.webp" width="1000" height="563" loading="lazy" decoding="async"
+            alt="Before and after: a cracked water pipe, then the same pipe sealed and repaired." />
+          <figcaption>Before and after: a cracked pipe, reported and repaired.</figcaption>
+        </figure>
       </section>
 
       <section className="section" aria-labelledby="what-title">
         <div className="section-head">
           <h2 id="what-title">What you can report</h2>
         </div>
+        <img className="photo-banner" src="/images/broken-pipe.webp" width="960" height="540" loading="lazy" decoding="async"
+          alt="A broken water pipe lying in the dirt beside a newer white pipe." />
         <div className="grid3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
           {[['water_leak', 'Water leaks & burst pipes'], ['solid_waste', 'Overflowing waste'], ['drainage', 'Blocked drains'],
             ['streetlight', 'Streetlights out'], ['facility', 'Clinic & school repairs']].map(([code, label]) => (
@@ -118,12 +125,16 @@ export default function Home() {
 
       <section className="hire-band" aria-label="Hire a fixer">
         <div className="card">
+          <img className="card-photo" src="/images/plumber.webp" width="626" height="417" loading="lazy" decoding="async"
+            alt="A plumber kneeling under a sink with a wrench." />
           <span className="icon-chip gold"><HandCoins size={20} /></span>
           <h3>Need a job done at home?</h3>
           <p>Leaking tap, faulty socket, broken door? Post it, compare prices from approved local fixers, and pay when you’re happy.</p>
           <Link to="/hire" className="button primary">Hire a fixer <ArrowRight size={17} /></Link>
         </div>
         <div className="card">
+          <img className="card-photo" src="/images/fixer-handshake.webp" width="626" height="417" loading="lazy" decoding="async"
+            alt="A smiling tradeswoman in a hard hat and safety vest shaking hands with a customer." />
           <span className="icon-chip clay"><UserPlus size={20} /></span>
           <h3>Plumber, electrician, mason or carpenter?</h3>
           <p>Join as a fixer. Get paid jobs from your neighbourhood on WhatsApp and build your name with good ratings.</p>

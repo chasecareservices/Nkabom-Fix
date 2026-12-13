@@ -47,7 +47,7 @@ export default function FixerJob() {
     act('photos', undefined, `${kind === 'before' ? 'Before' : 'After'} photo added.`, form)
   }
 
-  if (!job) return error ? <p className="error">{error}</p> : <Loading />
+  if (!job) return error ? <p className="error" role="alert">{error}</p> : <Loading />
   const mine = job.assigned_to_me
   const working = mine && ['assigned', 'in_progress'].includes(job.status)
   const hasAfter = job.photos.some((p) => p.kind === 'after')

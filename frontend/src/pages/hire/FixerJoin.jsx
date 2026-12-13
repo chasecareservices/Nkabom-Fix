@@ -60,6 +60,8 @@ export default function FixerJoin() {
           <p>Get paid jobs from residents nearby, sent straight to your WhatsApp. You set your own price.</p>
         </div>
       </div>
+      <img className="photo-banner" src="/images/fixer-handshake.webp" width="626" height="417" decoding="async"
+        alt="A smiling tradeswoman in a hard hat and safety vest shaking hands with a customer." />
       <div className="benefits">
         <div><MessageCircle size={20} /><span><strong>Jobs on WhatsApp</strong>New jobs that match your skills</span></div>
         <div><Coins size={20} /><span><strong>Your price</strong>Send a price; the customer chooses</span></div>

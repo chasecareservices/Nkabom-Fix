@@ -20,7 +20,7 @@ function Fixers({ status }) {
   if (!rows.length) return <div className="card"><Empty title={status === 'pending' ? 'No sign-ups waiting' : 'No fixers yet'}>Fixers sign up at /fixers/join.</Empty></div>
   return (
     <div className="table-wrap responsive">
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <table>
         <thead><tr><th>Fixer</th><th>Skills</th><th>Checks</th><th>Record</th><th>Status</th><th /></tr></thead>
         <tbody>
@@ -61,7 +61,7 @@ function Jobs({ status }) {
   if (!rows.length) return <div className="card"><Empty title={status === 'disputed' ? 'No problems to settle' : 'No paid jobs yet'} /></div>
   return (
     <div className="card job-list">
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {rows.map((j) => (
         <div key={j.id}>
           <button className="job-row" style={{ width: '100%', textAlign: 'left' }} onClick={() => setOpen(open === j.id ? null : j.id)} aria-expanded={open === j.id}>

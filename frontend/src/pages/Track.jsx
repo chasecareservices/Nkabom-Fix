@@ -98,14 +98,14 @@ export default function Track() {
       </div>
       <form className="card row" style={{ padding: '0.75rem', gap: '0.5rem' }}
         onSubmit={(e) => { e.preventDefault(); if (input.trim()) nav(`/track/${input.trim().toUpperCase()}`) }}>
-        <div className="search" style={{ flex: 1 }}>
+        <div className="search" style={{ flex: 1, minWidth: 0 }}>
           <Search size={18} />
           <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="NKF-XXXXXXXX" aria-label="Tracking number"
             className="mono" style={{ margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }} autoCapitalize="characters" />
         </div>
         <button className="primary">Check</button>
       </form>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {trackingId && !data && !error && <Loading />}
       {data && (
         <div className="card">
@@ -141,7 +141,7 @@ export default function Track() {
               <textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000}
                 placeholder="Anything to add? (optional)" />
               <button className="primary" disabled={!rating} style={{ marginTop: '0.75rem' }}><Star size={17} /> Send rating</button>
-              {rateMsg && <p className="notice" style={{ marginTop: '0.75rem' }}>{rateMsg}</p>}
+              {rateMsg && <p className="notice" role="status" style={{ marginTop: '0.75rem' }}>{rateMsg}</p>}
             </form>
           )}
           {data.status === 'closed' && (
@@ -154,7 +154,7 @@ export default function Track() {
               </form>
             </details>
           )}
-          {reopenMsg && <p className="notice" style={{ marginTop: '0.75rem' }}>{reopenMsg}</p>}
+          {reopenMsg && <p className="notice" role="status" style={{ marginTop: '0.75rem' }}>{reopenMsg}</p>}
         </div>
       )}
       {!trackingId && (

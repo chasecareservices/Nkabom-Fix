@@ -42,7 +42,7 @@ export default function TicketDetail() {
     }
   }
 
-  if (!t) return error ? <p className="error">{error}</p> : <Loading />
+  if (!t) return error ? <p className="error" role="alert">{error}</p> : <Loading />
   const isCoord = hasRole('coordinator')
   const canVerify = hasRole('coordinator', 'verifier') && t.status === 'resolved_pending_verification'
   const readOnly = user.role === 'oversight'

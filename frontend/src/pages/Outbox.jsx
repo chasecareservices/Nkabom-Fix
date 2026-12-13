@@ -24,8 +24,8 @@ export default function Outbox() {
         <button onClick={load}><RefreshCw size={16} /> Refresh</button>
         <button onClick={runEscalations}><AlarmClock size={16} /> Run deadline check now</button>
       </PageHead>
-      {ran && <p className="notice">Reminders {ran.reminders} · coordinator escalations {ran.coordinator_escalations} · oversight {ran.oversight_escalations}</p>}
-      {error && <p className="error">{error}</p>}
+      {ran && <p className="notice" role="status">Reminders {ran.reminders} · coordinator escalations {ran.coordinator_escalations} · oversight {ran.oversight_escalations}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <div className="table-wrap responsive">
         <table>
           <thead><tr><th>When</th><th>To</th><th>Channel</th><th>Message</th><th>Status</th></tr></thead>

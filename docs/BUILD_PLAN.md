@@ -89,4 +89,7 @@ These need an answer from the project team; current placeholders are in brackets
 - `06_BUSINESS_MODEL_AND_IMPACT.md`: written in sprint 7. Prices and costs are blanks to fill in from quotes
   and pilot results.
 - `partners/`: a one-page partner brief and a letter of intent template.
+- `08_HCI_REVIEW.md`: an accessibility and usability review against the IT-421 HCI course (Nielsen,
+  Shneiderman, Norman, WCAG 2.2 AA, mobile and low-bandwidth design), the fixes made, and a usability test plan
+  for the pilot.
 - `07_CLAUDE_KICKOFF_PROMPT.md` was never provided and is no longer needed: the build plan replaced it.

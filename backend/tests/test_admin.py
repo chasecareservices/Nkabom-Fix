@@ -90,3 +90,10 @@ def test_message_templates(client):
     assert sent["body"] == f"Asɛm no aba: {tid}"
     r = client.delete("/api/admin/templates/report_received", headers=coord)
     assert not r.json()["customized"]
+
+
+def test_staff_passwords_need_12_characters(client):
+    admin = login(client, "admin")
+    new = {"name": "Short Pass", "phone_or_email": "short@pilot.local", "role": "steward", "password": "elevenchars"}
+    assert client.post("/api/admin/users", headers=admin, json=new).status_code == 422
+    assert client.post("/api/admin/users", headers=admin, json={**new, "password": "twelve-chars"}).status_code == 200
